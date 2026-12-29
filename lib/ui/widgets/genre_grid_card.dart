@@ -28,6 +28,9 @@ int genreCardDecodeMaxWidth(double devicePixelRatio) {
 
 class GenreCardData {
   final String id;
+
+  /// The library the card opens, when it stands for one rather than a genre.
+  final String? libraryId;
   final String name;
   int itemCount;
   String? imageUrl;
@@ -38,6 +41,7 @@ class GenreCardData {
     required this.id,
     required this.name,
     required this.itemCount,
+    this.libraryId,
     this.imageUrl,
     this.backdropUrl,
     this.isGenreFallback = false,

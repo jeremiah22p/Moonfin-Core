@@ -7,6 +7,7 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart' hide ImageType;
 
 import '../../../data/models/aggregated_item.dart';
+import '../../../data/repositories/user_views_repository.dart';
 import '../../../auth/repositories/user_repository.dart';
 import '../../../data/services/log_service.dart';
 import '../../../data/utils/genre_browse_utils.dart';
@@ -20,6 +21,7 @@ import '../../util/dusk_labels.dart';
 import '../../widgets/focus/focusable_toolbar_button.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 import '../../widgets/genre_grid_card.dart';
+import '../../widgets/modern_row.dart' show usesTvRows;
 import '../../widgets/overlay_sheet.dart';
 import '../../widgets/poster_size_settings_dialog.dart';
 import '../../widgets/focus/context_menu_sheet.dart';
@@ -106,10 +108,35 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
     super.dispose();
   }
 
+  /// The show and movie libraries. The menu has no tab for them on a TV, so
+  /// they lead the categories there.
+  Future<List<GenreCardData>> _loadLibraries() async {
+    if (!usesTvRows) return const [];
+    try {
+      final views = await GetIt.instance<UserViewsRepository>().getAllViews();
+      return [
+        for (final view in views)
+          if (const ['tvshows', 'movies'].contains(
+            view.collectionType.toLowerCase(),
+          ))
+            GenreCardData(
+              id: view.id,
+              name: view.name,
+              itemCount: 0,
+              libraryId: view.id,
+              isGenreFallback: true,
+            ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> _load() async {
     final token = ++_loadToken;
     try {
       _usedArtworkIds.clear();
+      final loadingLibraries = _loadLibraries();
       final items = <dynamic>[];
       var startIndex = 0;
       int? total;
@@ -150,7 +177,12 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
           .where((x) => x.itemCount > 0 || !genreReportsCounts(x.data))
           .toList();
 
-      _genres = temp.map((x) {
+      final libraries = await loadingLibraries;
+      // A genre named after a library would be the same card twice.
+      final libraryNames = {
+        for (final library in libraries) library.name.toLowerCase(),
+      };
+      final genres = temp.map((x) {
         final data = x.data;
         final (imageUrl, backdropUrl, hasOwnArtwork) = resolveGenreOwnArtwork(
           genreData: data,
@@ -166,7 +198,12 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
           backdropUrl: backdropUrl,
           isGenreFallback: !hasOwnArtwork,
         );
-      }).toList();
+      });
+      _genres = [
+        ...libraries,
+        for (final genre in genres)
+          if (!libraryNames.contains(genre.name.toLowerCase())) genre,
+      ];
     } catch (e) {
       // The screen shows the same empty state either way, so without this a
       // server that refuses the request looks like a library with no genres.
@@ -268,7 +305,8 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
 
       // Four random items to build the tile from, since this genre has none.
       final response = await _client.itemsApi.getItems(
-        genreIds: [genre.id],
+        parentId: genre.libraryId,
+        genreIds: genre.libraryId == null ? [genre.id] : null,
         includeItemTypes: includeItemTypes,
         excludeItemTypes: kNonRootBrowseItemTypes,
         sortBy: 'Random',
@@ -515,9 +553,11 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                 UserPreferences.cardFocusExpansion,
               ),
               onTap: () => context.push(
-                Destinations.genre(genre.name, genreId: genre.id),
+                genre.libraryId == null
+                    ? Destinations.genre(genre.name, genreId: genre.id)
+                    : Destinations.library(genre.libraryId!),
               ),
-              onLongPress: () {
+              onLongPress: genre.libraryId != null ? null : () {
                 final serverId = GetIt.instance<UserRepository>().currentUser?.serverId ?? '';
                 final aggregatedItem = AggregatedItem(
                   id: genre.id,
