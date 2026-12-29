@@ -218,7 +218,8 @@ class ModernGlideBuilder extends StatelessWidget {
 /// One card of a row whose [RowGlide] is framed: its poster in the row, and
 /// the same title drawn wide in the frame at the row's leading edge.
 ///
-/// The frame stays where it is at full size. A move fades the next title in
+/// The frame opens when the row gets focus and closes when it leaves. In
+/// between it stays where it is at full size. A move fades the next title in
 /// over the one before it, while the posters slide on behind. The two cards
 /// that share the frame each work out where it is from their own place in the
 /// row, and the later one paints on top.
@@ -241,8 +242,10 @@ class ModernFrameCard extends StatefulWidget {
   final double itemSpacing;
   final WidgetBuilder poster;
 
-  /// The card in the frame, and whether its row has focus.
-  final Widget Function(BuildContext context, bool focused) framed;
+  /// The card in the frame, how far the frame has opened, and whether the row
+  /// has focus.
+  final Widget Function(BuildContext context, double opened, bool focused)
+  framed;
 
   @override
   State<ModernFrameCard> createState() => _ModernFrameCardState();
@@ -251,16 +254,20 @@ class ModernFrameCard extends StatefulWidget {
 class _ModernFrameCardState extends State<ModernFrameCard> {
   // Kept from frame to frame, so a move only shifts and fades them.
   late Widget _poster = _buildPoster();
-  ({bool focused, Widget child})? _framed;
+  ({double opened, bool focused, Widget child})? _framed;
 
   Widget _buildPoster() => Builder(builder: widget.poster);
 
-  Widget _framedCard(bool focused) {
+  Widget _framedCard(double opened, bool focused) {
     final kept = _framed;
-    if (kept != null && kept.focused == focused) return kept.child;
+    if (kept != null && kept.opened == opened && kept.focused == focused) {
+      return kept.child;
+    }
     final build = widget.framed;
-    final child = Builder(builder: (context) => build(context, focused));
-    _framed = (focused: focused, child: child);
+    final child = Builder(
+      builder: (context) => build(context, opened, focused),
+    );
+    _framed = (opened: opened, focused: focused, child: child);
     return child;
   }
 
@@ -276,17 +283,19 @@ class _ModernFrameCardState extends State<ModernFrameCard> {
     final glide = widget.glide;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final posterStride = widget.posterWidth + widget.itemSpacing;
-    final frameStride = widget.frameWidth + widget.itemSpacing;
-    final growth = widget.frameWidth - widget.posterWidth;
-    return SelectorBuilder<(double, bool)>(
+    return SelectorBuilder<(double, double, bool)>(
       listenable: glide,
       select: () => (
         glide.distanceTo(widget.index).clamp(-1.0, 1.0),
+        glide.opened,
         glide.active,
       ),
       builder: (context, state) {
-        final (distance, focused) = state;
-        final open = 1 - distance.abs();
+        final (distance, opened, focused) = state;
+        final growth = (widget.frameWidth - widget.posterWidth) * opened;
+        final frameWidth = widget.posterWidth + growth;
+        // How much of the frame is this card's.
+        final open = opened > 0 ? 1 - distance.abs() : 0.0;
         final ahead = distance > 0;
         // What shows of the poster beside the frame.
         final from = ahead
@@ -311,13 +320,17 @@ class _ModernFrameCardState extends State<ModernFrameCard> {
               ),
               if (open > 0)
                 PositionedDirectional(
-                  start: -distance * (ahead ? frameStride : posterStride),
+                  start:
+                      -distance *
+                      (ahead
+                          ? frameWidth + widget.itemSpacing
+                          : posterStride),
                   top: 0,
                   bottom: 0,
-                  width: widget.frameWidth,
+                  width: frameWidth,
                   child: Opacity(
                     opacity: ahead ? _smoothstep(0, 1, open) : 1,
-                    child: _framedCard(focused),
+                    child: _framedCard(opened, focused),
                   ),
                 ),
             ],

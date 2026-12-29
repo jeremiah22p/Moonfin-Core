@@ -10,9 +10,7 @@ import '../../../preference/user_preferences.dart';
 /// a move keeps its speed instead of starting over. Holding a direction folds
 /// the row back to plain cards until the key comes up.
 class RowGlide extends ChangeNotifier {
-  RowGlide(this._prefs, {this.soft = false, this.framed = false}) {
-    if (framed) _open.value = 1;
-  }
+  RowGlide(this._prefs, {this.soft = false, this.framed = false});
 
   final UserPreferences _prefs;
 
@@ -20,10 +18,14 @@ class RowGlide extends ChangeNotifier {
   /// it, for a TV seen from across the room.
   final bool soft;
 
-  /// Holds a frame the size of a grown card at the row's leading edge, which
-  /// never folds. A move changes the card in it and slides the others past
-  /// behind it, so the row travels in a straight line.
+  /// Holds a frame the size of a grown card at the row's leading edge for as
+  /// long as the row has focus. A move changes the card in it and slides the
+  /// others past behind it, so the row travels in a straight line. The frame
+  /// opens and closes at its own quick pace when focus changes rows.
   final bool framed;
+
+  /// Settles in about a quarter of a second, from a gentle start.
+  static const _frameStiffness = 4.74 / 0.25;
 
   /// How much wider a fully grown card is than the others.
   double growth = 0;
@@ -47,6 +49,9 @@ class RowGlide extends ChangeNotifier {
 
   /// How many cards [index] is past the focus position. 0 is in the frame.
   double distanceTo(int index) => index - _position.value;
+
+  /// How far the row's grown card or frame has opened, from 0 to 1.
+  double get opened => _open.value;
 
   /// How much of the text under the card at [index] shows. One card's is gone
   /// before the next one's comes in, and a row without focus shows none.
@@ -80,7 +85,7 @@ class RowGlide extends ChangeNotifier {
     _active = false;
     _held = false;
     _open
-      ..value = framed ? 1 : 0
+      ..value = 0
       ..velocity = 0;
     _lit
       ..value = 0
@@ -127,18 +132,22 @@ class RowGlide extends ChangeNotifier {
         (soft ? 6.3 : 4.74) *
         Duration.microsecondsPerSecond /
         settle.inMicroseconds;
-    final openTarget = framed || (_active && !_held) ? 1.0 : 0.0;
+    final openTarget = _active && (framed || !_held) ? 1.0 : 0.0;
     final litTarget = framed && _active ? 1.0 : 0.0;
     final aimLeft = soft ? (_target - _aim) * math.exp(-stiffness * dt) : 0.0;
     _aim = aimLeft.abs() < 1e-3 ? _target.toDouble() : _target - aimLeft;
     _position.step(_aim, stiffness, dt);
     _open.step(
       openTarget,
-      cardSpeed == Duration.zero ? double.infinity : stiffness,
+      cardSpeed == Duration.zero
+          ? double.infinity
+          : framed
+          ? _frameStiffness
+          : stiffness,
       dt,
     );
     _gap.step(0, stiffness, dt);
-    _lit.step(litTarget, stiffness, dt);
+    _lit.step(litTarget, _frameStiffness, dt);
     notifyListeners();
     return !_position.isAt(_target.toDouble()) ||
         !_open.isAt(openTarget) ||

@@ -141,12 +141,7 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     widget.glide?.reset(_focusedIndex);
     _syncItemKeys();
     _focusNode.addListener(_onRowFocusChange);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _arriving = false;
-      // A frame shows a card before the row has focus, so the row has to be
-      // on that card from the start.
-      if (mounted && (widget.glide?.framed ?? false)) _runGlide();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _arriving = false);
   }
 
   @override
@@ -257,7 +252,6 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     final idx = HubFocusMemory.getForHub(widget.hubKey, widget.items.length);
     widget.glide?.jumpTo(idx);
     _focusedIndex = idx;
-    if (widget.glide?.framed ?? false) _runGlide();
     scrollListToOffset(
       _scrollController,
       _offsetOf(idx) + widget.leadingPadding,

@@ -50,7 +50,7 @@ void main() {
               frameWidth: _frame,
               itemSpacing: _gap,
               poster: (_) => SizedBox(key: ValueKey('poster-$index')),
-              framed: (_, _) => SizedBox(key: ValueKey('frame-$index')),
+              framed: (_, _, _) => SizedBox(key: ValueKey('frame-$index')),
             ),
           ),
         ),
@@ -61,10 +61,12 @@ void main() {
     Finder framed(int index) => find.byKey(ValueKey('frame-$index'));
     Rect rect(String key) => tester.getRect(find.byKey(ValueKey(key)));
 
-    // The frame is there before the row has focus.
-    expect(rect('frame-0'), const Rect.fromLTWH(0, 0, _frame, 60));
+    // Without focus the row is all posters.
+    expect(framed(0), findsNothing);
+    expect(rect('poster-1').left, _poster + _gap);
     node.requestFocus();
     await tester.pumpAndSettle();
+    expect(rect('frame-0'), const Rect.fromLTWH(0, 0, _frame, 60));
     expect(rect('poster-1').left, _frame + _gap);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

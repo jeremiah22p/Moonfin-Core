@@ -6009,7 +6009,7 @@ class HomeRowListState extends State<HomeRowList>
                               opacity: usesTvRows && rowIndex != activeRowIndex
                                   ? _idleRowOpacity
                                   : 1,
-                              duration: const Duration(milliseconds: 400),
+                              duration: const Duration(milliseconds: 250),
                               curve: Curves.easeInOut,
                               child:
                                   lockRowHeight &&
@@ -6812,12 +6812,16 @@ class HomeRowListState extends State<HomeRowList>
         },
         itemBuilder: (ctx, item, idx, isFocused) {
           if (identical(item, _seeAllItem)) {
-            Widget seeAll({bool? framed}) => _buildSeeAllCard(
+            Widget seeAll({double? opened, bool? framed}) => _buildSeeAllCard(
               row: row,
               l10n: l10n,
-              width: framed != null ? v2FocusedWidth : firstCardWidth,
-              aspectRatio: framed != null
-                  ? v2FocusedAspect
+              width: opened != null
+                  ? firstCardWidth + (v2FocusedWidth - firstCardWidth) * opened
+                  : firstCardWidth,
+              aspectRatio: opened != null
+                  ? (firstCardWidth +
+                            (v2FocusedWidth - firstCardWidth) * opened) /
+                        v2ImageHeight
                   : isRowsV2
                   ? v2PortraitAspect
                   : aspectRatioForRowItem(row.items.first, row, rowImageType),
@@ -6836,9 +6840,9 @@ class HomeRowListState extends State<HomeRowList>
               // The frame's cards keep to the top like the others do.
               poster: (_) =>
                   Align(alignment: Alignment.topLeft, child: seeAll()),
-              framed: (_, focused) => Align(
+              framed: (_, opened, focused) => Align(
                 alignment: Alignment.topLeft,
-                child: seeAll(framed: focused),
+                child: seeAll(opened: opened, framed: focused),
               ),
             );
           }
@@ -7331,16 +7335,21 @@ class HomeRowListState extends State<HomeRowList>
               frameWidth: v2FocusedWidth,
               itemSpacing: itemSpacing,
               poster: (ctx) => buildCard(ctx, 0, false, still: true),
-              framed: (ctx, focused) => buildCard(
+              framed: (ctx, opened, focused) => buildCard(
                 ctx,
-                1,
+                opened,
                 focused,
-                textFade: (text) => ListenableBuilder(
-                  listenable: glide,
-                  child: text,
-                  builder: (_, child) =>
-                      Opacity(opacity: glide.textOpacity(idx), child: child),
-                ),
+                // The poster's own text stays until the wide card's takes over.
+                textFade: opened < 0.5
+                    ? null
+                    : (text) => ListenableBuilder(
+                        listenable: glide,
+                        child: text,
+                        builder: (_, child) => Opacity(
+                          opacity: glide.textOpacity(idx),
+                          child: child,
+                        ),
+                      ),
               ),
             );
           }
