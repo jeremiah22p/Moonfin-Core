@@ -1,0 +1,44 @@
+# Posts each finished JellyJerm build to Releases, where the app looks for updates.
+name: Publish JellyJerm
+
+on:
+  workflow_run:
+    workflows: ["Build All Platforms"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'netflix-rows' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+      # The public fingerprint of JellyJerm's key. Builds signed with anything
+      # else can't update the app, so they aren't posted.
+      SIGNED_BY: 9a2735af13ef5c38cd12d902b0a52e363cba9a71ad83f5cd748f77a461056e03
+    steps:
+      - name: Post the APK
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --name android --dir out
+          apk=$(ls out/*.apk | head -n 1)
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if ! "$signer" verify --print-certs "$apk" | grep -q "$SIGNED_BY"; then
+            echo "Not signed with JellyJerm's key, so not posted."
+            exit 0
+          fi
+          version=$(basename "$apk" .apk | sed 's/.*_v//')
+          mv "$apk" "JellyJerm-$version.apk"
+          gh release create "v$version" "JellyJerm-$version.apk" \
+            --target "$COMMIT" --title "JellyJerm $version" --latest \
+            --notes "Built from $COMMIT"
