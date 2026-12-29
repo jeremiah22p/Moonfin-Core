@@ -2293,6 +2293,10 @@ class HomeRowListState extends State<HomeRowList>
     String ownerId,
   ) async {
     if (_trailerVideoIds.containsKey(ownerId)) return _trailerVideoIds[ownerId];
+    // One saved on the server starts sooner, and has its own player.
+    if ((await client.itemsApi.getLocalTrailers(ownerId)).isNotEmpty) {
+      return _trailerVideoIds[ownerId] = null;
+    }
     final remote = (await client.itemsApi.getItem(ownerId))['RemoteTrailers'];
     String? videoId;
     if (remote is List) {
@@ -7126,6 +7130,10 @@ class HomeRowListState extends State<HomeRowList>
                               : null,
                           isFocused: isFocused,
                           focusColor: focusColor,
+                          logoUrl: tvLogo,
+                          playedPercentage: hideWatchProgress
+                              ? null
+                              : item.playedPercentage,
                         );
 
                   if (isRowsV2) {
@@ -8160,6 +8168,26 @@ class _CardTrailer {
       );
 }
 
+/// The logo and the progress over a trailer that covers its card.
+List<Widget> _cardTrailerOverlays(String? logoUrl, double? played) => [
+  if (logoUrl != null) CardLogo(url: logoUrl, wide: true),
+  if (played != null && played > 0 && played < 100)
+    Positioned(
+      left: 6,
+      right: 6,
+      bottom: 6,
+      child: ClipRRect(
+        borderRadius: AppRadius.circular(3),
+        child: LinearProgressIndicator(
+          value: played / 100,
+          minHeight: 6,
+          backgroundColor: AppColorScheme.scrim.withValues(alpha: 0.54),
+          valueColor: AlwaysStoppedAnimation<Color>(AppColorScheme.accent),
+        ),
+      ),
+    ),
+];
+
 class _CardTrailerView extends StatelessWidget {
   const _CardTrailerView({
     required this.trailer,
@@ -8181,7 +8209,6 @@ class _CardTrailerView extends StatelessWidget {
     const overscan = 1.03;
     final width = trailer.rect.width * overscan;
     final height = trailer.rect.height * overscan;
-    final played = trailer.playedPercentage;
     return IgnorePointer(
       child: ExcludeFocus(
         child: AnimatedOpacity(
@@ -8213,27 +8240,10 @@ class _CardTrailerView extends StatelessWidget {
                     autoplayTimeout: const Duration(seconds: 9),
                   ),
                 ),
-                if (trailer.logoUrl case final url?)
-                  CardLogo(url: url, wide: true),
-                if (played != null && played > 0 && played < 100)
-                  Positioned(
-                    left: 6,
-                    right: 6,
-                    bottom: 6,
-                    child: ClipRRect(
-                      borderRadius: AppRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: played / 100,
-                        minHeight: 6,
-                        backgroundColor: AppColorScheme.scrim.withValues(
-                          alpha: 0.54,
-                        ),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColorScheme.accent,
-                        ),
-                      ),
-                    ),
-                  ),
+                ..._cardTrailerOverlays(
+                  trailer.logoUrl,
+                  trailer.playedPercentage,
+                ),
               ],
             ),
           ),
@@ -8254,7 +8264,14 @@ class _PreviewCardShell extends StatelessWidget {
   final bool isFocused;
   final Color focusColor;
 
+  /// Drawn over the video with the progress on a TV, where the card's own are
+  /// hidden behind it.
+  final String? logoUrl;
+  final double? playedPercentage;
+
   const _PreviewCardShell({
+    this.logoUrl,
+    this.playedPercentage,
     required this.card,
     required this.width,
     required this.aspectRatio,
@@ -8318,7 +8335,18 @@ class _PreviewCardShell extends StatelessWidget {
                   borderRadius: AppRadius.circular(8),
                   child: ColoredBox(
                     color: AppColorScheme.background,
-                    child: previewSurface,
+                    child: usesTvRows
+                        ? Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              previewSurface,
+                              ..._cardTrailerOverlays(
+                                logoUrl,
+                                playedPercentage,
+                              ),
+                            ],
+                          )
+                        : previewSurface,
                   ),
                 ),
               ),
