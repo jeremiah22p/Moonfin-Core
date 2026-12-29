@@ -10,9 +10,13 @@ import '../../../preference/user_preferences.dart';
 /// a move keeps its speed instead of starting over. Holding a direction folds
 /// the row back to plain cards until the key comes up.
 class RowGlide extends ChangeNotifier {
-  RowGlide(this._prefs);
+  RowGlide(this._prefs, {this.soft = false});
 
   final UserPreferences _prefs;
+
+  /// Eases into each move as well as out of it, and takes a little longer over
+  /// it, for a TV seen from across the room.
+  final bool soft;
 
   /// How much wider a fully grown card is than the others.
   double growth = 0;
@@ -21,6 +25,10 @@ class RowGlide extends ChangeNotifier {
   final _open = _Spring();
   final _gap = _Spring();
   int _target = 0;
+
+  /// What the position heads for: the target itself, or on a [soft] glide a
+  /// point on its way there.
+  double _aim = 0;
   bool _held = false;
   bool _active = false;
 
@@ -39,6 +47,7 @@ class RowGlide extends ChangeNotifier {
 
   void jumpTo(int index) {
     _target = index;
+    _aim = index.toDouble();
     _position
       ..value = index.toDouble()
       ..velocity = 0;
@@ -84,13 +93,19 @@ class RowGlide extends ChangeNotifier {
     final cardSpeed =
         _prefs.get(UserPreferences.modernCardTransitionSpeed).duration;
     final navSpeed = _prefs.get(UserPreferences.navigationAnimationSpeed).duration;
-    final settle = (cardSpeed > navSpeed ? cardSpeed : navSpeed) * 1.5;
+    final settle =
+        (cardSpeed > navSpeed ? cardSpeed : navSpeed) * (soft ? 1.8 : 1.5);
     // A critically damped spring is within 5% of its target after
-    // 4.74 / stiffness seconds.
+    // 4.74 / stiffness seconds, and after 6.3 / stiffness when its aim eases
+    // over at the same rate.
     final stiffness =
-        4.74 * Duration.microsecondsPerSecond / settle.inMicroseconds;
+        (soft ? 6.3 : 4.74) *
+        Duration.microsecondsPerSecond /
+        settle.inMicroseconds;
     final openTarget = _active && !_held ? 1.0 : 0.0;
-    _position.step(_target.toDouble(), stiffness, dt);
+    final aimLeft = soft ? (_target - _aim) * math.exp(-stiffness * dt) : 0.0;
+    _aim = aimLeft.abs() < 1e-3 ? _target.toDouble() : _target - aimLeft;
+    _position.step(_aim, stiffness, dt);
     _open.step(
       openTarget,
       cardSpeed == Duration.zero ? double.infinity : stiffness,

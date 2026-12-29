@@ -24,6 +24,9 @@ class MediaBarViewModel extends ChangeNotifier {
   final MediaServerClient _client;
   final MediaBarCacheStore _cache;
 
+  /// Keeps another page's saved slides apart from Home's.
+  final String _cacheScope;
+
   MediaBarState _state = const MediaBarLoading();
   MediaBarState get state => _state;
 
@@ -102,7 +105,9 @@ class MediaBarViewModel extends ChangeNotifier {
     this._prefs,
     this._client, {
     MediaBarCacheStore? cache,
-  }) : _cache = cache ?? MediaBarCacheStore() {
+    String cacheScope = '',
+  }) : _cache = cache ?? MediaBarCacheStore(),
+       _cacheScope = cacheScope {
     _lastMode = UserPreferences.normalizeMediaBarMode(
       _prefs.effectiveMediaBarMode,
     );
@@ -177,8 +182,17 @@ class MediaBarViewModel extends ChangeNotifier {
     }
   }
 
+  bool _disposed = false;
+
+  /// A page's own bar goes away with it, which can be while it still loads.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _prefs.removeListener(_onPrefsChanged);
     _sync?.removeListener(_onPluginChanged);
     super.dispose();
@@ -266,6 +280,7 @@ class MediaBarViewModel extends ChangeNotifier {
       UserPreferences.mediaBarSourceRandom;
 
   String _cacheKey() => [
+    if (_cacheScope.isNotEmpty) _cacheScope,
     _client.baseUrl,
     _client.userId,
     _lastMode,

@@ -1022,6 +1022,11 @@ class HomeRowListState extends State<HomeRowList>
   bool get _isSidebarFocus => LeftSidebar.isFocusedNotifier.value;
   bool _wasSidebarFocused = false;
   VoidCallback? _previousFocusContentFromNavbarCallback;
+  String? _previousRowsPageRoute;
+
+  /// Whether Down from the top navbar comes straight to the rows. A host with
+  /// controls of its own above them takes it there instead.
+  bool get _takesNavbarFocus => widget.onUpFromTop == null;
   FocusNode? _lastGlobalPrimaryFocus;
   final _v2Expansion = ModernCardExpansion();
 
@@ -1087,10 +1092,14 @@ class HomeRowListState extends State<HomeRowList>
   static const _previewOpenTimeout = Duration(seconds: 10);
   static const _pinTransitionDistance = 96.0;
   static Duration get _previewStartDelay =>
-      Duration(milliseconds: usesTvRows ? 400 : 1200);
-  static Duration get _focusHandoffDuration => navigationAnimationDuration;
-  // Ease out so the scroll starts moving as soon as the key is pressed.
-  static const _focusHandoffCurve = Curves.easeOutSine;
+      Duration(milliseconds: usesTvRows ? 550 : 1200);
+  // A TV moves from row to row at the pace its cards do.
+  static Duration get _focusHandoffDuration =>
+      navigationAnimationDuration * (usesTvRows ? 1.6 : 1.0);
+  // Ease out so the scroll starts moving as soon as the key is pressed. A TV's
+  // longer move has room to ease in a little too.
+  static Curve get _focusHandoffCurve =>
+      usesTvRows ? Curves.ease : Curves.easeOutSine;
   static const _mediaBarFadeDuration = Duration(milliseconds: 220);
   static const double _activeRowRecalcDistance = 48.0;
   static const double _rowsCacheExtent = 600.0;
@@ -1419,12 +1428,11 @@ class HomeRowListState extends State<HomeRowList>
     TopToolbar.isFocusedNotifier.addListener(_onGlobalFocusChanged);
     _lastMedia3PreviewPreference = _useMedia3InlinePreview();
     widget.prefs.addListener(_onPreviewPrefsChanged);
-    // The top navbar only hands focus down to Home's rows.
-    if (widget.hostRoute == Destinations.home) {
+    if (_takesNavbarFocus) {
       _previousFocusContentFromNavbarCallback =
           NavigationLayout.focusContentFromNavbarNotifier.value;
-      NavigationLayout.focusContentFromNavbarNotifier.value =
-          _focusContentFromNavbar;
+      _previousRowsPageRoute = NavigationLayout.rowsPageRoute;
+      _reassertNavigationCallbacks();
     }
     _mainPlaybackActive = _playbackManager.state.isPlaying;
     _mainPlaybackSub = _playbackManager.state.playingStream.listen(
@@ -1679,6 +1687,7 @@ class HomeRowListState extends State<HomeRowList>
     )) {
       NavigationLayout.focusContentFromNavbarNotifier.value =
           _previousFocusContentFromNavbarCallback;
+      NavigationLayout.rowsPageRoute = _previousRowsPageRoute;
     }
     _scrollIdleTimer?.cancel();
     _activeFocusedRowNotifier.removeListener(_updateIsScrolledToTop);
@@ -3489,7 +3498,7 @@ class HomeRowListState extends State<HomeRowList>
 
   RowGlide _rowGlide(int rowIndex) => _rowGlides.putIfAbsent(
         _rowIdForIndex(rowIndex),
-        () => RowGlide(widget.prefs),
+        () => RowGlide(widget.prefs, soft: usesTvRows),
       );
 
   static const double _loadMoreTriggerDistance = 600.0;
@@ -4013,9 +4022,10 @@ class HomeRowListState extends State<HomeRowList>
   /// since an out of order route teardown can leave it targeting a torn-down
   /// home.
   void _reassertNavigationCallbacks() {
-    if (widget.hostRoute != Destinations.home) return;
+    if (!_takesNavbarFocus) return;
     NavigationLayout.focusContentFromNavbarNotifier.value =
         _focusContentFromNavbar;
+    NavigationLayout.rowsPageRoute = widget.hostRoute;
   }
 
   /// Called after the post-return row refresh lands. The refresh can delete a
@@ -5955,8 +5965,8 @@ class HomeRowListState extends State<HomeRowList>
                               opacity: usesTvRows && rowIndex != activeRowIndex
                                   ? _idleRowOpacity
                                   : 1,
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut,
+                              duration: const Duration(milliseconds: 400),
+                              curve: Curves.easeInOut,
                               child:
                                   lockRowHeight &&
                                       !PlatformDetection.useMobileUi

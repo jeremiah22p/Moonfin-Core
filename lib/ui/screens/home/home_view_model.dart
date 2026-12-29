@@ -2624,7 +2624,6 @@ class HomeViewModel extends ChangeNotifier implements HomeRowSource {
   /// The row is never sorted as a whole. A Next Up episode carries the last
   /// played date of its series, so it would sort in among items the viewer
   /// has already scrolled past and slide the row under them.
-  @visibleForTesting
   static List<AggregatedItem> appendNewArrivals(
     List<AggregatedItem> existing,
     List<AggregatedItem> incoming,
@@ -2645,7 +2644,6 @@ class HomeViewModel extends ChangeNotifier implements HomeRowSource {
 
   /// [items] with one card for each show: the episode played last, or the
   /// started one when Next Up offers another with the same date.
-  @visibleForTesting
   static List<AggregatedItem> onePerShow(List<AggregatedItem> items) {
     final places = <String, int>{};
     final kept = <AggregatedItem>[];

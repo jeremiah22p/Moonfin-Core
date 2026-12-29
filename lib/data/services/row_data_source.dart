@@ -81,6 +81,10 @@ class RowDataSource {
       'ParentThumbImageTag,SeriesId,SeriesPrimaryImageTag,'
       'ParentLogoItemId,ParentLogoImageTag,PrimaryImageTag,PrimaryImageAspectRatio,'
       'Path';
+
+  /// What a Home row asks of each title, for pages that draw the same cards.
+  static const cardFields = _fields;
+  static const cardImageTypes = _imageTypes;
   static const _fallbackFields =
       'DateCreated,Type,UserData,OfficialRating,RunTimeTicks,ProductionYear,SeriesName,'
       'ParentIndexNumber,IndexNumber,ImageTags,BackdropImageTags,'

@@ -36,11 +36,12 @@ import '../screens/web_diagnostics_screen.dart';
 import '../screens/browse/all_genres_screen.dart';
 import '../screens/calendar/calendar_screen.dart';
 import '../screens/browse/collection_screen.dart';
-import '../screens/browse/favorites_screen.dart';
+import '../screens/browse/rows_page.dart';
 import '../screens/notifications/kids_ask_screen.dart';
 import '../screens/notifications/notification_history_screen.dart';
 import '../screens/browse/folder_browse_screen.dart';
 import '../screens/browse/library_browse_screen.dart';
+import '../widgets/modern_row.dart' show usesTvRows;
 import '../screens/browse/library_genres_screen.dart';
 import '../screens/browse/library_letters_screen.dart';
 import '../screens/browse/library_suggestions_screen.dart';
@@ -404,11 +405,16 @@ final appRouter = GoRouter(
             ?.split(',')
             .map(Uri.decodeComponent)
             .toList();
+        final serverId = state.uri.queryParameters['serverId'];
+        final favoritesOnly = state.uri.queryParameters['favorites'] == '1';
+        if (usesTvRows && includeItemTypes == null && !favoritesOnly) {
+          return LibraryRowsPage(libraryId: libraryId, serverId: serverId);
+        }
         return LibraryBrowseScreen(
           libraryId: libraryId,
-          serverId: state.uri.queryParameters['serverId'],
+          serverId: serverId,
           includeItemTypes: includeItemTypes,
-          favoritesOnly: state.uri.queryParameters['favorites'] == '1',
+          favoritesOnly: favoritesOnly,
         );
       },
       routes: [
@@ -451,7 +457,7 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: Destinations.allFavorites,
-      builder: (context, state) => const FavoritesScreen(),
+      builder: (context, state) => const FavoritesPage(),
     ),
     GoRoute(
       path: Destinations.notifications,

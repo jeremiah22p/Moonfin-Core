@@ -2298,14 +2298,18 @@ class UserPreferences extends ChangeNotifier {
   /// Animation speed for focus movement and row scrolling.
   static final navigationAnimationSpeed = EnumPreference(
     key: 'pref_navigation_animation_speed',
-    defaultValue: NavigationAnimationSpeed.medium,
+    defaultValue: PlatformDetection.isTV
+        ? NavigationAnimationSpeed.slow
+        : NavigationAnimationSpeed.medium,
     values: NavigationAnimationSpeed.values,
   );
 
   /// Animation speed for Modern card focus expansion transitions.
   static final modernCardTransitionSpeed = EnumPreference(
     key: 'pref_modern_card_transition_speed',
-    defaultValue: ModernCardTransitionSpeed.medium,
+    defaultValue: PlatformDetection.isTV
+        ? ModernCardTransitionSpeed.slow
+        : ModernCardTransitionSpeed.medium,
     values: ModernCardTransitionSpeed.values,
   );
 

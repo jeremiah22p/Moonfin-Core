@@ -453,10 +453,16 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     return _isLaidOutFocusNode(node);
   }
 
+  /// Home and the pages laid out like it say themselves where focus goes.
+  bool get _contentTakesFocus =>
+      _isActive(Destinations.home) ||
+      (widget.activeRoute != null &&
+          NavigationLayout.rowsPageRoute == widget.activeRoute);
+
   void _restoreFocusBelowToolbar() {
     if (NavigationLayout.focusDetailsPlayButton()) return;
     final focusContent = NavigationLayout.focusContentFromNavbarNotifier.value;
-    if (focusContent != null && widget.activeRoute == Destinations.home) {
+    if (focusContent != null && _contentTakesFocus) {
       focusContent();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -887,11 +893,13 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   /// [endsRow] keeps Right from leaving the bar on TV. [inlineLibrariesBefore]
-  /// sends Left back toward the inline libraries.
+  /// sends Left back toward the inline libraries. [iconOnly] never opens its
+  /// label.
   Widget _buildSettingsButton({
     required bool endsRow,
     bool inlineLibrariesBefore = false,
     bool forceExpanded = false,
+    bool iconOnly = false,
     Color? baseColor,
   }) {
     return _orderButton(
@@ -900,7 +908,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
         key: const ValueKey('toolbar_settings'),
         forceExpanded: forceExpanded,
         icon: Icons.settings_rounded,
-        label: AppLocalizations.of(context).settings,
+        label: iconOnly ? '' : AppLocalizations.of(context).settings,
         baseColor: baseColor,
         focusNode: _settingsFocus,
         onKeyEvent: (_, event) {
@@ -1048,7 +1056,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                     }
                   }
 
-                  if (widget.activeRoute != Destinations.home &&
+                  if (!_contentTakesFocus &&
                       NavigationLayout.focusDetailsPlayButtonNotifier.value ==
                           null) {
                     final success = primary.focusInDirection(
@@ -1248,8 +1256,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }) {
     final isMobile = PlatformDetection.useMobileUi;
     final rowHeight = toolbarHeight - vPad * 2;
-    // A TV centers the tabs with search beside them, and the avatar keeps to
-    // the start.
+    // A TV centers the tabs with search beside them, between the avatar and
+    // settings.
     if (_centersTabs) {
       return SizedBox(
         height: rowHeight,
@@ -1265,11 +1273,26 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                 alignment: AlignmentDirectional.centerStart,
                 child: _orderButton(order: 0, child: _buildAvatar()),
               ),
-            if (showClock)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _buildEnd(),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showClock) ...[_buildEnd(), const SizedBox(width: 18)],
+                  SizedBox(
+                    height: rowHeight,
+                    child: NavButtonStyle(
+                      style: TopNavbarStyle.classic,
+                      child: _buildSettingsButton(
+                        endsRow: true,
+                        iconOnly: true,
+                        baseColor: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       );
@@ -1495,6 +1518,25 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
       return c;
     }
 
+    List<Widget> favoritesTab(num at) => [
+      _gap(),
+      _orderButton(
+        order: at.toDouble(),
+        child: ExpandableIconButton(
+          key: const ValueKey('toolbar_favorites'),
+          selected: _isActive(Destinations.allFavorites),
+          forceExpanded: alwaysExpanded,
+          icon: Icons.favorite_rounded,
+          label: l10n.favorites,
+          baseColor: nextNavColor(),
+          onPressed: () {
+            if (_isActive(Destinations.allFavorites)) return;
+            context.navigateTopLevel(Destinations.allFavorites);
+          },
+        ),
+      ),
+    ];
+
     return Align(
       alignment: style == TopNavbarStyle.classic || _centersTabs
           ? Alignment.center
@@ -1584,24 +1626,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                   ),
                 ),
               ],
-              if (showFavorites) ...[
-                _gap(),
-                _orderButton(
-                  order: (order++).toDouble(),
-                  child: ExpandableIconButton(
-                    key: const ValueKey('toolbar_favorites'),
-                    selected: _isActive(Destinations.allFavorites),
-                    forceExpanded: alwaysExpanded,
-                    icon: Icons.favorite_rounded,
-                    label: l10n.favorites,
-                    baseColor: nextNavColor(),
-                    onPressed: () {
-                      if (_isActive(Destinations.allFavorites)) return;
-                      context.navigateTopLevel(Destinations.allFavorites);
-                    },
-                  ),
-                ),
-              ],
+              if (showFavorites && !_centersTabs) ...favoritesTab(order++),
               if (showLiveTv) ...[
                 _gap(),
                 _orderButton(
@@ -1777,14 +1802,11 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                     label: l10n.serverMessages,
                   ),
                 ),
-              // The TV avatar menu has no settings, so Tabline keeps a
-              // Settings tab there.
-              if (style == TopNavbarStyle.classic ||
-                  (tabline && PlatformDetection.isTV))
+              // Centered tabs end with Favorites, and settings has the corner.
+              if (showFavorites && _centersTabs) ...favoritesTab(98.5),
+              if (style == TopNavbarStyle.classic)
                 _buildSettingsButton(
-                  // Settings ends the classic row. Tabline has search and the
-                  // avatar after it.
-                  endsRow: style == TopNavbarStyle.classic || _centersTabs,
+                  endsRow: true,
                   inlineLibrariesBefore:
                       useInlineLibraries &&
                       showLibraries &&

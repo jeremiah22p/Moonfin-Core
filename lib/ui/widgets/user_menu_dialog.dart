@@ -39,7 +39,7 @@ import 'profile_carousel.dart';
 import 'focus/menu_action_row.dart';
 import 'focus/focus_theme.dart';
 
-enum _AccountDialogAction { quickConnect }
+enum _AccountDialogAction { quickConnect, settings }
 
 enum _PictureAction { change, avatar, remove }
 
@@ -63,9 +63,13 @@ void showUserMenu(BuildContext context) {
           builder: (_) => const _AccountDialog(),
         );
   shown.then((action) {
-    if (action != _AccountDialogAction.quickConnect) return;
-    if (!context.mounted) return;
-    showQuickConnectCodeDialog(context);
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _AccountDialogAction.quickConnect:
+        showQuickConnectCodeDialog(context);
+      case _AccountDialogAction.settings:
+        SettingsPanel.open(context, const SettingsSidePanel());
+    }
   });
 }
 
@@ -551,6 +555,12 @@ class _AccountDialogState extends State<_AccountDialog> {
       // A lone Silo household is already all signed out by "Sign out".
       if (_accounts.length > 1 + _sessionRepo.activeSiloSiblingCount)
         action(l10n.signOutAllUsers, _signOutAll, danger: true),
+      if (PlatformDetection.isTV)
+        action(
+          l10n.settings,
+          () => Navigator.of(context).pop(_AccountDialogAction.settings),
+          icon: Icons.settings_rounded,
+        ),
       if (showAppActions) ...[
         action(l10n.settings, () async {
           Navigator.of(context).pop();

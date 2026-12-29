@@ -1457,6 +1457,54 @@ class MediaBarRepository {
   }
 }
 
+/// The slides of a page other than Home: titles from one library, or the
+/// favorites, whatever Home's own bar is set to draw from.
+class PageMediaBarRepository extends MediaBarRepository {
+  PageMediaBarRepository(
+    super.client,
+    super.prefs, {
+    this.parentId,
+    this.favoritesOnly = false,
+  });
+
+  final String? parentId;
+  final bool favoritesOnly;
+
+  @override
+  Future<MediaBarState> loadItems() async {
+    if (!UserPreferences.isMediaBarModeEnabled(_prefs.effectiveMediaBarMode)) {
+      return const MediaBarDisabled();
+    }
+    final limit =
+        int.tryParse(_prefs.get(UserPreferences.mediaBarItemCount)) ?? 10;
+    try {
+      final response = await _client.itemsApi
+          .getItems(
+            parentId: parentId,
+            isFavorite: favoritesOnly ? true : null,
+            includeItemTypes: const ['Movie', 'Series'],
+            recursive: true,
+            collapseBoxSetItems: false,
+            sortBy: 'Random',
+            limit: limit * 2,
+            fields: MediaBarRepository._baseFields,
+            enableTotalRecordCount: false,
+            enableImageTypes: MediaBarRepository._imageTypes,
+          )
+          .timeout(const Duration(seconds: 15));
+      final items = (response['Items'] as List? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where(_usableFor(const {}))
+          .take(limit);
+      // Without a title to show, the page starts at its rows.
+      if (items.isEmpty) return const MediaBarDisabled();
+      return MediaBarReady([for (final item in items) _toSlideItem(item)]);
+    } catch (e) {
+      return MediaBarError(e);
+    }
+  }
+}
+
 /// The fewest episodes a season released at once has. A two episode premiere is
 /// still a season aired week by week.
 const _seasonDropEpisodes = 3;

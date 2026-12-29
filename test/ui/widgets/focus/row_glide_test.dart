@@ -22,6 +22,35 @@ void main() {
 
   tearDown(() => glide.dispose());
 
+  test('a soft glide starts gently, takes longer and still lands', () async {
+    final store = PreferenceStore();
+    await store.init();
+    final prefs = UserPreferences(store);
+    final plain = RowGlide(prefs)..growth = 80;
+    final soft = RowGlide(prefs, soft: true)..growth = 80;
+    addTearDown(plain.dispose);
+    addTearDown(soft.dispose);
+
+    double at(RowGlide glide) =>
+        glide.scrollOffset(leading: 0, stride: 100) / 100;
+    plain.moveTo(1);
+    soft.moveTo(1);
+    var last = 0.0;
+    for (var frame = 0; frame < 6; frame++) {
+      plain.tick(1 / 60);
+      soft.tick(1 / 60);
+      expect(at(soft), greaterThan(last));
+      expect(at(soft), lessThan(at(plain)));
+      last = at(soft);
+    }
+    var frames = 0;
+    while (soft.tick(1 / 60) && frames < 600) {
+      frames++;
+    }
+    expect(frames, lessThan(600));
+    expect(at(soft), 1);
+  });
+
   Future<void> pumpRow(
     WidgetTester tester, {
     bool focus = true,

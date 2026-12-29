@@ -66,6 +66,10 @@ class NavigationLayout extends StatefulWidget {
 
   static final focusNavbarNotifier = ValueNotifier<VoidCallback?>(null);
   static final focusNavbarAvatarNotifier = ValueNotifier<VoidCallback?>(null);
+
+  /// The route of the page of rows that set [focusContentFromNavbarNotifier].
+  static String? rowsPageRoute;
+
   static final focusContentFromNavbarNotifier = ValueNotifier<VoidCallback?>(
     null,
   );
