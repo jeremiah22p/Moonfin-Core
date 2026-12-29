@@ -52,6 +52,7 @@ import '../../playback/mpv_player_registry.dart';
 import '../../playback/silo_plugin_for.dart';
 import 'fullscreen_backdrop_switcher.dart';
 import 'navigation_layout.dart';
+import 'clip_fade.dart';
 import 'mediabar/bookshelf_layout.dart';
 import 'mediabar/aya_media_bar.dart';
 import 'mediabar/banner_media_bar.dart';
@@ -191,8 +192,19 @@ class _MediaBarState extends State<MediaBar>
   Duration get _trailerPrepareDebounce => _keepsTitleOverTrailer
       ? const Duration(milliseconds: 100)
       : const Duration(milliseconds: 500);
-  Duration get _trailerFade =>
-      Duration(milliseconds: _keepsTitleOverTrailer ? 300 : 800);
+  Duration get _trailerFade => !_keepsTitleOverTrailer
+      ? const Duration(milliseconds: 800)
+      : _trailerVideoOpacity > 0
+      ? clipFadeIn
+      : clipFadeOut;
+  Curve get _trailerFadeCurve => !_keepsTitleOverTrailer
+      ? Curves.linear
+      : _trailerVideoOpacity > 0
+      ? clipFadeInCurve
+      : Curves.easeInOut;
+
+  /// Stops a trailer once it has faded out, holding its last frame till then.
+  Timer? _trailerFadeStop;
   static const _trailerResolveTimeout = Duration(seconds: 10);
   static const _mediaKitTrailerReadyTimeout = Duration(seconds: 15);
   static const _youtubeRevealBufferDelay = Duration(milliseconds: 900);
@@ -1078,8 +1090,26 @@ class _MediaBarState extends State<MediaBar>
     _isTrailerPlaying = false;
     _trailerUsingAppleTv = false;
     // Stop both media-bar-owned players unconditionally: the flags can desync
-    // from what is actually playing.
-    _trailerPlayer?.stop();
+    // from what is actually playing. Only a trailer giving way to its own
+    // slide gets to fade out first.
+    final mayFade =
+        rebuild &&
+        _keepsTitleOverTrailer &&
+        _isHomeRouteActive &&
+        !_mainPlaybackActive &&
+        !PlayerRouteObserver.instance.isPlayerActive.value;
+    if (mayFade &&
+        _trailerPlayer != null &&
+        _trailerVideoOpacity > 0 &&
+        _activeYouTubeVideoId == null) {
+      unawaited(_trailerPlayer?.setVolume(0));
+      unawaited(_trailerPlayer?.pause());
+      _trailerFadeStop?.cancel();
+      _trailerFadeStop = Timer(clipFadeOut, () => _trailerPlayer?.stop());
+    } else if (!mayFade || _trailerFadeStop?.isActive != true) {
+      _trailerFadeStop?.cancel();
+      _trailerPlayer?.stop();
+    }
     unawaited(_appleTvTrailerPlayer?.stop());
     _activeTrailerItemId = null;
     _pendingTrailerItemId = null;
@@ -1282,6 +1312,11 @@ class _MediaBarState extends State<MediaBar>
         }
         if (mounted) setState(() {});
       } else {
+        // The last one is still fading out of the same player.
+        while (_trailerFadeStop?.isActive ?? false) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (!mounted || resolveId != _trailerResolveId) return;
+        }
         final player = _ensureTrailerPlayer();
         await player.setVolume(0);
         if (_keepsTitleOverTrailer) await SavedTrailers.readyPlayer(player);
@@ -1545,6 +1580,7 @@ class _MediaBarState extends State<MediaBar>
     // the async pause (e.g. a concurrent _loadTrailer call) sees null and
     // creates a fresh player rather than grabbing this half-disposed one.
     // This matches how the main video player already handles teardown.
+    _trailerFadeStop?.cancel();
     final player = _trailerPlayer;
     _trailerPlayer = null;
     _trailerController = null;
@@ -3486,6 +3522,7 @@ class _MediaBarState extends State<MediaBar>
             child: AnimatedOpacity(
               opacity: _trailerVideoOpacity,
               duration: _trailerFade,
+              curve: _trailerFadeCurve,
               child: _trailerUsingAppleTv
                   ? FittedBox(
                       fit: BoxFit.cover,

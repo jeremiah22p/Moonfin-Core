@@ -62,6 +62,7 @@ import '../../widgets/focus/locked_focus_row.dart';
 import '../../widgets/home_row_spacing.dart';
 import '../../widgets/game/game_poster_card.dart';
 import '../../widgets/game/retro_artwork_shape.dart';
+import '../../widgets/clip_fade.dart';
 import '../../widgets/focus/row_glide.dart';
 import '../../../util/focus/dpad_keys.dart';
 import '../../../util/focus/input_mode_tracker.dart';
@@ -887,6 +888,7 @@ class HomeRowListState extends State<HomeRowList>
     }
   }
   Timer? _previewDelayTimer;
+  Timer? _previewFadeStop;
   Timer? _previewStopTimer;
   StreamSubscription<bool>? _mainPlaybackSub;
   Player? _previewPlayer;
@@ -1681,6 +1683,7 @@ class HomeRowListState extends State<HomeRowList>
     _chromeAudioActiveNotifier.dispose();
     _activePreviewKeyNotifier.dispose();
     _previewReadyNotifier.dispose();
+    _previewFadeStop?.cancel();
     _cardTrailerShowTimer?.cancel();
     _cardTrailer.dispose();
     _isActivelyScrollingNotifier.dispose();
@@ -1987,7 +1990,18 @@ class HomeRowListState extends State<HomeRowList>
     _previewRequestId++;
     if (!kIsWeb) {
       unawaited(_previewPlayer?.setVolume(0));
-      _previewPlayer?.stop();
+      if (releaseResources || !usesTvRows) {
+        _previewFadeStop?.cancel();
+        _previewPlayer?.stop();
+      } else if (_previewReady) {
+        // The card fades its clip out, so the frame it ended on stays put
+        // until that's done.
+        unawaited(_previewPlayer?.pause());
+        _previewFadeStop?.cancel();
+        _previewFadeStop = Timer(clipFadeOut, () => _previewPlayer?.stop());
+      } else if (_previewFadeStop?.isActive != true) {
+        _previewPlayer?.stop();
+      }
     }
     _cardTrailerShowTimer?.cancel();
     final cardTrailer = _cardTrailer.value;
@@ -2077,6 +2091,7 @@ class HomeRowListState extends State<HomeRowList>
       _disposePreviewPlayer();
       _previewController = null;
     } else {
+      _previewFadeStop?.cancel();
       _previewPlayer?.stop();
     }
     if (_previewUsingMedia3) {
@@ -8335,6 +8350,39 @@ class _PreviewCardShell extends StatelessWidget {
   final String? logoUrl;
   final double? playedPercentage;
 
+  /// The clip comes up over the card's picture and gives way to it again.
+  Widget _buildTv(Widget? clip) => Stack(
+    fit: StackFit.passthrough,
+    clipBehavior: Clip.none,
+    children: [
+      card,
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: width / aspectRatio,
+        child: IgnorePointer(
+          child: ClipRRect(
+            borderRadius: AppRadius.circular(8),
+            child: ClipFade(
+              shown: showVideo,
+              cut: controller == null,
+              child: clip == null
+                  ? null
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        clip,
+                        ..._cardTrailerOverlays(logoUrl, playedPercentage),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   const _PreviewCardShell({
     this.logoUrl,
     this.playedPercentage,
@@ -8351,12 +8399,15 @@ class _PreviewCardShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!showVideo) {
+    // A TV card always has the clip's place over it, so one can fade out.
+    if (!showVideo && !usesTvRows) {
       return card;
     }
 
     final Widget? previewSurface;
-    if (useMedia3) {
+    if (!showVideo) {
+      previewSurface = null;
+    } else if (useMedia3) {
       previewSurface = const Media3VideoView(fill: Colors.black, role: 'preview');
     } else if (appleTvTextureId != null) {
       previewSurface = FittedBox(
@@ -8381,6 +8432,7 @@ class _PreviewCardShell extends StatelessWidget {
       previewSurface = null;
     }
 
+    if (usesTvRows) return _buildTv(previewSurface);
     if (previewSurface == null) {
       return card;
     }
@@ -8399,30 +8451,10 @@ class _PreviewCardShell extends StatelessWidget {
               child: IgnorePointer(
                 child: ClipRRect(
                   borderRadius: AppRadius.circular(8),
-                  child: usesTvRows
-                      // The player has nothing to show for its first frames,
-                      // so the card's picture stays up and the clip fades in.
-                      ? TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: const Duration(milliseconds: 500),
-                          curve: const Interval(0.4, 1, curve: Curves.easeOut),
-                          builder: (context, opacity, child) =>
-                              Opacity(opacity: opacity, child: child),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              previewSurface,
-                              ..._cardTrailerOverlays(
-                                logoUrl,
-                                playedPercentage,
-                              ),
-                            ],
-                          ),
-                        )
-                      : ColoredBox(
-                          color: AppColorScheme.background,
-                          child: previewSurface,
-                        ),
+                  child: ColoredBox(
+                    color: AppColorScheme.background,
+                    child: previewSurface,
+                  ),
                 ),
               ),
             ),
