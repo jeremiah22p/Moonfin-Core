@@ -103,9 +103,13 @@ class MediaBarTreeButtons extends StatelessWidget {
     required this.isFavorite,
     required this.focused,
     required this.onPressed,
+    this.buttons,
   });
 
   final MediaBarSlideItem item;
+
+  /// The buttons to draw, or all that [item] has.
+  final List<MakdButton>? buttons;
   final bool isFavorite;
   final MakdButton? focused;
   final ValueChanged<MakdButton> onPressed;
@@ -117,12 +121,13 @@ class MediaBarTreeButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
-        for (final kind in makdButtonsFor(item))
+        for (final kind in buttons ?? makdButtonsFor(item))
           _TreeButton(
             focused: focused == kind,
             onTap: () => onPressed(kind),
             icon: switch (kind) {
-              MakdButton.info => Icons.info_outline,
+              // Its label says enough.
+              MakdButton.info => null,
               MakdButton.play => Icons.play_arrow,
               MakdButton.favorite =>
                 isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -148,7 +153,7 @@ class _TreeButton extends StatefulWidget {
 
   final bool focused;
   final VoidCallback onTap;
-  final IconData icon;
+  final IconData? icon;
   final String? label;
 
   @override
@@ -168,7 +173,7 @@ class _TreeButtonState extends State<_TreeButton> {
         ? AppColorScheme.onButtonFocused
         : AppColorScheme.onButtonNormal;
     final label = widget.label;
-    final radius = label == null ? 24.0 : 6.0;
+    const radius = 24.0;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -178,8 +183,8 @@ class _TreeButtonState extends State<_TreeButton> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          height: 48,
-          width: label == null ? 48 : null,
+          height: 44,
+          width: label == null ? 44 : null,
           padding: label == null
               ? null
               : const EdgeInsets.symmetric(horizontal: 22),
@@ -198,7 +203,8 @@ class _TreeButtonState extends State<_TreeButton> {
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 6,
             children: [
-              Icon(widget.icon, size: 24, color: ink),
+              if (widget.icon case final icon?)
+                Icon(icon, size: 24, color: ink),
               if (label != null)
                 Text(
                   label,

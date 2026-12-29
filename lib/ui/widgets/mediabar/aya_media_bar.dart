@@ -113,6 +113,17 @@ class AyaMediaBar extends StatefulWidget {
         ? tvTopNavbarRowInset + contentPadding
         : contentPadding;
 
+    // A TV gives the frame as much of the screen as it can: right under the
+    // tabs, and down to the first row.
+    if (isTvTopNavbar) {
+      return EdgeInsets.fromLTRB(
+        leftInset,
+        safePadding.top + TopToolbar.heightFor(context) + 4,
+        rightInset,
+        16,
+      );
+    }
+
     final topInset = navbarIsTop
         ? safePadding.top +
               TopToolbar.heightFor(context) -
@@ -425,20 +436,34 @@ class _AyaMediaBarState extends State<AyaMediaBar> {
                     fit: StackFit.expand,
                     children: [
                       _buildAnimatedSlide(context, theme, item),
-                      if (widget.trailerOverlay != null) ...[
-                        widget.trailerOverlay!,
-                        // A theme's tree keeps its title and buttons over the
-                        // trailer, on a fade so they stay readable.
-                        if (widget.content case final content?
-                            when !_usesMobilePoster(context, item)) ...[
-                          IgnorePointer(
-                            child: scrimLayer(
-                              LayoutScrim.start,
-                              Colors.black.withValues(alpha: 0.6),
-                            ),
+                      ?widget.trailerOverlay,
+                      // A theme's tree keeps its title and buttons over the
+                      // art and the trailer alike, on a fade that keeps them
+                      // readable on a bright picture.
+                      if (_contentOnTop) ...[
+                        IgnorePointer(
+                          child: scrimLayer(
+                            LayoutScrim.start,
+                            Colors.black.withValues(alpha: 0.86),
                           ),
-                          content(item),
-                        ],
+                        ),
+                        IgnorePointer(
+                          child: scrimLayer(
+                            LayoutScrim.bottom,
+                            Colors.black.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: AyaMediaBar._slideTransitionDuration,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
+                          child: KeyedSubtree(
+                            key: ValueKey('aya_content_${item.itemId}'),
+                            child: widget.content!(item),
+                          ),
+                        ),
                       ],
                       if (widget.indicators && widget.items.length > 1)
                         _buildIndicators(),
@@ -476,6 +501,11 @@ class _AyaMediaBarState extends State<AyaMediaBar> {
     );
   }
 
+  /// Whether the content sits in one layer above the slides, rather than on
+  /// each slide.
+  bool get _contentOnTop =>
+      widget.content != null && !PlatformDetection.useMobileUi;
+
   Widget _buildAnimatedSlide(
     BuildContext context,
     ThemeData theme,
@@ -484,7 +514,8 @@ class _AyaMediaBarState extends State<AyaMediaBar> {
     return _AyaSlideTransition(
       item: item,
       artworkUrl: _artworkUrl(context, item),
-      showContent: !_usesMobilePoster(context, item),
+      showContent:
+          !_usesMobilePoster(context, item) && !_contentOnTop,
       highlighted: _isHighlighted,
       depthScale: AyaMediaBar._backdropDepthScale,
       depthDuration: AyaMediaBar._backdropDepthDuration,

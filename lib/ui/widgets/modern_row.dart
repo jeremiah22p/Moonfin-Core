@@ -9,6 +9,7 @@ import '../../preference/user_preferences.dart';
 import '../../util/focus/input_mode_tracker.dart';
 import '../../util/overview_text.dart';
 import '../../util/platform_detection.dart';
+import 'bounded_network_image.dart';
 import 'focus/row_glide.dart';
 import 'rating_display.dart';
 import 'selector_builder.dart';
@@ -16,7 +17,18 @@ import 'selector_builder.dart';
 /// A Modern poster is the same height as a classic portrait card at the same
 /// card size.
 double modernImageHeight(PosterSize posterSize, double platformScale) =>
-    posterSize.portraitHeight * platformScale;
+    (usesTvRows && posterSize == PosterSize.grandparents
+        ? _tvPosterHeight
+        : posterSize.portraitHeight) *
+    platformScale;
+
+/// The tallest a poster gets on a TV, where it's scaled to 80%. The widened
+/// card then takes a little over half the screen.
+const _tvPosterHeight = 370;
+
+/// Whether rows are drawn for a TV across the room: a big focused card held at
+/// the leading edge, short text at the card's own width, and nothing else.
+bool get usesTvRows => PlatformDetection.isTV && !PlatformDetection.useMobileUi;
 
 /// Room under a Modern poster that hasn't grown, for its title and one line.
 /// A phone keeps only this under a row until a tap grows one of its cards.
@@ -26,6 +38,7 @@ const double modernLabelBudget = 50.0;
 /// and three lines of overview. A phone gets no room from the lowest padding
 /// step, so its budget alone has to fit a tapped card.
 double modernMetadataBudget(UserPreferences prefs, RatingSettings ratings) {
+  if (usesTvRows) return 112.0;
   final ratingsPadding = prefs.get(ratings.additionalRatings) ? 8.0 : 0.0;
   return (PlatformDetection.useMobileUi ? 150.0 : 175.0) + ratingsPadding;
 }
@@ -292,6 +305,54 @@ class ModernExpandingCard extends StatelessWidget {
   }
 }
 
+/// The title's logo along the foot of [child]'s picture, on a fade that keeps
+/// it readable. A poster centers it, a wide picture keeps it to the side.
+class CardLogo extends StatelessWidget {
+  const CardLogo({super.key, required this.url, this.wide = false});
+
+  final String url;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: LayoutBuilder(
+      builder: (context, box) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const [Color(0x00000000), Color(0xCC000000)],
+            stops: wide ? const [0.45, 1] : const [0.5, 1],
+          ),
+        ),
+        child: Align(
+          alignment: wide
+              ? AlignmentDirectional.bottomStart
+              : Alignment.bottomCenter,
+          child: Padding(
+            padding: wide
+                ? const EdgeInsets.fromLTRB(20, 0, 20, 22)
+                : const EdgeInsets.fromLTRB(14, 0, 14, 16),
+            child: SizedBox(
+              width: box.maxWidth * (wide ? 0.38 : 1),
+              height: box.maxHeight * (wide ? 0.27 : 0.22),
+              child: BoundedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.contain,
+                alignment: wide
+                    ? Alignment.bottomLeft
+                    : Alignment.bottomCenter,
+                fadeInDuration: Duration.zero,
+                maxWidth: 480,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// The ratings and overview under a grown Modern card. The section is only
 /// as wide as the card, so on desktop and TV they break out into the rest of
 /// the row, up to [detailsWidth]. Phones keep the card width.
@@ -321,8 +382,31 @@ class ModernCardDetails extends StatelessWidget {
   final double? personalRating;
   final Map<String, double> additionalRatings;
 
+  /// A few short lines, no wider than the card.
+  Widget _tvDetails(BuildContext context) {
+    final text = prefs.get(UserPreferences.hideHomeMediaDescription)
+        ? ''
+        : shortOverview(overview);
+    return SizedBox(
+      width: cardWidth,
+      child: text.isEmpty
+          ? null
+          : Text(
+              text,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColorScheme.onSurface.withValues(alpha: 0.82),
+                fontSize: 15,
+                height: 1.35,
+              ),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (usesTvRows) return _tvDetails(context);
     final overview = this.overview ?? '';
     final ratings = RatingsRow(
       ratings: additionalRatings,

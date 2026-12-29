@@ -7,6 +7,7 @@ import '../../../preference/home_rows.dart';
 import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
 import '../../../util/artwork_request_size.dart';
+import '../../../util/overview_text.dart';
 import '../../../util/platform_detection.dart';
 import '../../../util/tmdb_thumb.dart';
 import '../../navigation/destinations.dart';
@@ -666,6 +667,43 @@ String homeRowModernMetadataLine(AggregatedItem item) {
   final runtime = _formatRuntime(item.runtime);
   if (runtime.isNotEmpty) parts.add(runtime);
   return parts.join(' • ');
+}
+
+/// The short line a TV card shows: what it is, its genre, year, seasons and
+/// rating.
+String homeRowTvLine(AggregatedItem item) {
+  final seasons = item.type == 'Series' ? item.childCount ?? 0 : 0;
+  return [
+    if (item.type == 'Series') 'Show' else if (item.type == 'Movie') 'Movie',
+    ?mainGenre(item.genres),
+    if (item.productionYear case final year?) '$year',
+    if (seasons > 0) seasons == 1 ? '1 Season' : '$seasons Seasons',
+    if (item.officialRating case final rating? when rating.isNotEmpty) rating,
+  ].join(' \u2022 ');
+}
+
+/// How much of a started episode is left, or its length before it's started.
+String homeRowTimeLeft(AggregatedItem item) {
+  final runtime = item.runtime;
+  if (runtime == null) return '';
+  final position = item.playbackPosition ?? Duration.zero;
+  if (position <= Duration.zero || position >= runtime) {
+    return _formatRuntime(runtime);
+  }
+  final left = _formatRuntime(runtime - position);
+  return left.isEmpty ? 'Almost done' : '$left left';
+}
+
+/// The logo of [item], or of its show for an episode or a season.
+String? homeRowLogoUrl(AggregatedItem item, ImageApi imageApi) {
+  final own = item.logoImageTag;
+  if (own != null) {
+    return imageApi.getLogoImageUrl(item.id, maxWidth: 480, tag: own);
+  }
+  final parent = item.parentLogoItemId;
+  final tag = item.seriesLogoImageTag;
+  if (parent == null || tag == null) return null;
+  return imageApi.getLogoImageUrl(parent, maxWidth: 480, tag: tag);
 }
 
 String _formatRuntime(Duration? runtime) {

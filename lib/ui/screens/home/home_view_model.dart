@@ -2643,6 +2643,35 @@ class HomeViewModel extends ChangeNotifier implements HomeRowSource {
     return [...existing, ...arrivals];
   }
 
+  /// [items] with one card for each show: the episode played last, or the
+  /// started one when Next Up offers another with the same date.
+  @visibleForTesting
+  static List<AggregatedItem> onePerShow(List<AggregatedItem> items) {
+    final places = <String, int>{};
+    final kept = <AggregatedItem>[];
+    bool started(AggregatedItem item) => (item.playbackPositionTicks ?? 0) > 0;
+    for (final item in items) {
+      final seriesId = item.seriesId;
+      if (seriesId == null) {
+        kept.add(item);
+        continue;
+      }
+      final key = '${item.serverId}:$seriesId';
+      final place = places[key];
+      if (place == null) {
+        places[key] = kept.length;
+        kept.add(item);
+        continue;
+      }
+      final other = kept[place];
+      final newer = _lastPlayedOf(item).compareTo(_lastPlayedOf(other));
+      if (newer > 0 || (newer == 0 && started(item) && !started(other))) {
+        kept[place] = item;
+      }
+    }
+    return kept;
+  }
+
   /// Returns null rather than throwing, so a caller merging several sources
   /// can keep the ones that answered. The failure is logged because a merged
   /// row that quietly loses one of its sources looks the same as a server with
@@ -2664,10 +2693,12 @@ class HomeViewModel extends ChangeNotifier implements HomeRowSource {
   void _applyMergedResumeRows(HomeRow? resumeRow, HomeRow? nextUpRow) {
     if (resumeRow == null && nextUpRow == null) return;
     _updateIosWidget(playbackOnly: true);
-    final sorted = appendNewArrivals(const [], [
-      ..._prefs.filterContinueWatching(resumeRow?.items ?? const []),
-      ..._prefs.filterNextUp(nextUpRow?.items ?? const []),
-    ]);
+    final sorted = onePerShow(
+      appendNewArrivals(const [], [
+        ..._prefs.filterContinueWatching(resumeRow?.items ?? const []),
+        ..._prefs.filterNextUp(nextUpRow?.items ?? const []),
+      ]),
+    );
     final existing = _rows.firstWhereOrNull((r) => r.id == 'resume');
     if (existing != null &&
         keepsPagedRow(
@@ -2732,10 +2763,12 @@ class HomeViewModel extends ChangeNotifier implements HomeRowSource {
     if (resumeRow == null && nextUpRow == null) return;
     _rowOffsets[row.id] = offset + _rowPageSize;
 
-    final appended = appendNewArrivals(row.items, [
-      ..._prefs.filterContinueWatching(resumeRow?.items ?? const []),
-      ..._prefs.filterNextUp(nextUpRow?.items ?? const []),
-    ]);
+    final appended = onePerShow(
+      appendNewArrivals(row.items, [
+        ..._prefs.filterContinueWatching(resumeRow?.items ?? const []),
+        ..._prefs.filterNextUp(nextUpRow?.items ?? const []),
+      ]),
+    );
     final addedNothing = appended.length == row.items.length;
 
     final items = filterEmptyElements(appended);

@@ -30,6 +30,7 @@ import '../../../data/repositories/tmdb_repository.dart';
 import '../../../data/repositories/user_views_repository.dart';
 import '../../widgets/seerr/seerr_shortcuts.dart';
 import '../../widgets/modern_row.dart';
+import '../../widgets/web_youtube_trailer.dart';
 import '../../../data/services/theme_music_service.dart';
 import '../../../data/services/media_server_client_factory.dart';
 import '../../../data/services/plugin_sync_service.dart';
@@ -640,6 +641,8 @@ class _HomeShellState extends State<_HomeShell>
               !PlatformDetection.isTV,
           child: NavigationLayout(
             activeRoute: Destinations.home,
+            // The tabs stay up over the rows on a TV.
+            pinTopToolbar: usesTvRows,
             child: QuickReturnWrapper(
               isAtStart: _isScrolledToTopNotifier,
               onReturn: () => _contentRowsKey.currentState?.returnToTop(),
@@ -946,6 +949,12 @@ class HomeRowListState extends State<HomeRowList>
   }
 
   final ValueNotifier<bool> _previewReadyNotifier = ValueNotifier(false);
+
+  /// The web player over the focused card, null until a card first needs it.
+  final ValueNotifier<_CardTrailer?> _cardTrailer = ValueNotifier(null);
+  final _trailerVideoIds = <String, String?>{};
+  Timer? _cardTrailerShowTimer;
+  int _cardTrailerFailures = 0;
   late final _previewShowing = Listenable.merge([
     _activePreviewKeyNotifier,
     _previewReadyNotifier,
@@ -986,6 +995,12 @@ class HomeRowListState extends State<HomeRowList>
   // The screensaver draws over Home instead of opening a route, so the media
   // bar has to pause for it here or it keeps paging behind it.
   late final _screensaverVisible = _screensaver.visible;
+  late final _mediaBarShownInputs = Listenable.merge([
+    _mediaBarVisibleNotifier,
+    _activeFocusedRowNotifier,
+    _mediaBarFocusNode,
+  ]);
+
   late final _mediaBarPauseInputs = Listenable.merge([
     _chromeAudioActiveNotifier,
     _screensaverVisible,
@@ -1067,7 +1082,8 @@ class HomeRowListState extends State<HomeRowList>
   static const _previewScrollThreshold = 150.0;
   static const _previewOpenTimeout = Duration(seconds: 10);
   static const _pinTransitionDistance = 96.0;
-  static const _previewStartDelay = Duration(milliseconds: 1200);
+  static Duration get _previewStartDelay =>
+      Duration(milliseconds: usesTvRows ? 700 : 1200);
   static Duration get _focusHandoffDuration => navigationAnimationDuration;
   // Ease out so the scroll starts moving as soon as the key is pressed.
   static const _focusHandoffCurve = Curves.easeOutSine;
@@ -1266,6 +1282,11 @@ class HomeRowListState extends State<HomeRowList>
 
     _wasSidebarFocused = onSidebar;
     _lastGlobalPrimaryFocus = primary;
+
+    // The bar has a web player of its own, so only one stays loaded.
+    if (onMediaBar && _cardTrailer.value != null) {
+      _finishSharedPreview(releaseResources: true);
+    }
 
     if (chromePreviewActive && (chromeChanged || _activePreviewKey != null)) {
       _finishSharedPreview(releaseResources: true);
@@ -1550,6 +1571,7 @@ class HomeRowListState extends State<HomeRowList>
     final focusedRowSpacing =
         PlatformDetection.isTV &&
             !fullScreenRows &&
+            !_pageUsesModernLayout() &&
             !_rowShowsBand(_activeFocusedRowIndex)
         ? _focusedRowExtraSpacing * 2
         : 0.0;
@@ -1643,6 +1665,8 @@ class HomeRowListState extends State<HomeRowList>
     _chromeAudioActiveNotifier.dispose();
     _activePreviewKeyNotifier.dispose();
     _previewReadyNotifier.dispose();
+    _cardTrailerShowTimer?.cancel();
+    _cardTrailer.dispose();
     _isActivelyScrollingNotifier.dispose();
     _infoRevealedNotifier.dispose();
     if (identical(
@@ -1932,6 +1956,11 @@ class HomeRowListState extends State<HomeRowList>
       unawaited(_previewPlayer?.setVolume(0));
       _previewPlayer?.stop();
     }
+    _cardTrailerShowTimer?.cancel();
+    final cardTrailer = _cardTrailer.value;
+    if (cardTrailer != null && (releaseResources || cardTrailer.playing)) {
+      _cardTrailer.value = releaseResources ? null : cardTrailer.stopped();
+    }
     if (_previewUsingMedia3) {
       _previewUsingMedia3 = false;
       unawaited(_media3PreviewBackend!.release(previewOnly: true));
@@ -2029,6 +2058,7 @@ class HomeRowListState extends State<HomeRowList>
     _themeMusicService.setExternalAudioActive(true);
 
     try {
+      if (await _startCardTrailer(item, previewKey, requestId)) return;
       final outsideTitle = outsideTitleOf(item);
       final client = outsideTitle == null ? _clientForItem(item) : null;
       if (outsideTitle == null && client == null) {
@@ -2206,6 +2236,118 @@ class HomeRowListState extends State<HomeRowList>
         _finishSharedPreview();
       }
     }
+  }
+
+  /// Plays [item]'s YouTube trailer in the web player the media bar uses, over
+  /// the focused card. A TV holds that card in one place, so a single player
+  /// stays loaded there and only swaps videos from card to card, which starts
+  /// them much sooner than opening a stream each time.
+  ///
+  /// False hands the preview on to the other players.
+  Future<bool> _startCardTrailer(
+    AggregatedItem item,
+    String previewKey,
+    int requestId,
+  ) async {
+    if (!usesTvRows ||
+        !PlatformDetection.isAndroid ||
+        _cardTrailerFailures >= 3 ||
+        item.serverId == 'seerr' ||
+        widget.prefs.resolveMediaPreviewMode() !=
+            UserPreferences.mediaPreviewTrailer) {
+      return false;
+    }
+    final client = _clientForItem(item);
+    final ownerId = _trailerOwnerId(item);
+    if (client == null || ownerId == null) return false;
+    final videoId = await _trailerVideoId(client, ownerId);
+    if (!_isPreviewRequestActive(requestId, previewKey)) return true;
+    final rect = _focusedCardRect();
+    if (videoId == null || rect == null) return false;
+    await _audioArbiter.acquire(AudioProducer.inlinePreview);
+    if (!_isPreviewRequestActive(requestId, previewKey)) return true;
+
+    _activePreviewKey = previewKey;
+    _pendingPreviewKey = null;
+    _previewReady = false;
+    _cardTrailer.value = _CardTrailer(
+      videoId: videoId,
+      rect: rect,
+      logoUrl: homeRowLogoUrl(
+        item,
+        widget.viewModel.imageApiForServer(item.serverId),
+      ),
+      playedPercentage:
+          widget.prefs.get(UserPreferences.hideHomeWatchProgress)
+          ? null
+          : item.playedPercentage,
+      playing: true,
+    );
+    return true;
+  }
+
+  /// The first YouTube trailer of the title with [ownerId], kept for the next
+  /// time its card has focus.
+  Future<String?> _trailerVideoId(
+    MediaServerClient client,
+    String ownerId,
+  ) async {
+    if (_trailerVideoIds.containsKey(ownerId)) return _trailerVideoIds[ownerId];
+    final remote = (await client.itemsApi.getItem(ownerId))['RemoteTrailers'];
+    String? videoId;
+    if (remote is List) {
+      for (final trailer in remote.whereType<Map>()) {
+        final url = trailer['Url']?.toString();
+        if (url == null) continue;
+        videoId = YouTubeStreamResolver.extractVideoId(url);
+        if (videoId != null) break;
+      }
+    }
+    return _trailerVideoIds[ownerId] = videoId;
+  }
+
+  /// Where the focused row holds its widened card, in this widget's space.
+  Rect? _focusedCardRect() {
+    final rowIndex = _activeFocusedRowIndex;
+    final rows = widget.viewModel.rows;
+    if (rowIndex == null ||
+        rowIndex >= rows.length ||
+        HomeRowLook.of(rows[rowIndex], widget.prefs).cards !=
+            HomeRowCards.modern) {
+      return null;
+    }
+    final row = _rowContextOf(rowIndex)?.findRenderObject();
+    final home = context.findRenderObject();
+    if (row is! RenderBox || !row.attached || home is! RenderBox) return null;
+    final scale = _desktopUiScaleFactor();
+    final height = modernImageHeight(
+      _homePosterSize(),
+      homeRowPlatformScale(scale),
+    );
+    return row.localToGlobal(
+          Offset(_kHomeRowLabelInset, 5.0 * scale),
+          ancestor: home,
+        ) &
+        Size(height * 16 / 9, height);
+  }
+
+  // Waits a moment past the start, while YouTube still draws its own title and
+  // logo over the picture.
+  void _onCardTrailerStarted() {
+    _cardTrailerFailures = 0;
+    final started = _cardTrailer.value;
+    if (started == null || !started.playing) return;
+    _cardTrailerShowTimer?.cancel();
+    _cardTrailerShowTimer = Timer(const Duration(milliseconds: 900), () {
+      final now = _cardTrailer.value;
+      if (!mounted || now == null || !now.playing) return;
+      if (now.videoId == started.videoId) _cardTrailer.value = now.shownNow();
+    });
+  }
+
+  void _onCardTrailerFailed() {
+    _cardTrailerFailures++;
+    if (mounted && _activePreviewKey != null) _onPreviewCompleted();
   }
 
   void _logPreview(String message, {Object? error}) {
@@ -2887,7 +3029,12 @@ class HomeRowListState extends State<HomeRowList>
         _rowPeekHeader = measured;
       });
     });
-    _rowPeekCover = header + (5.0 * metadataScale) + imageHeight / 2;
+    // Under Aya's frame on a TV only the tops of the cards show, so the frame
+    // gets the rest of the screen.
+    _rowPeekCover =
+        header +
+        (5.0 * metadataScale) +
+        (usesTvRows && _isAyaMode() ? 26.0 : imageHeight / 2);
     _rowPeek = extraTopPadding + _rowPeekCover;
   }
 
@@ -5064,7 +5211,8 @@ class HomeRowListState extends State<HomeRowList>
   }
 
   String _localizedRowTitle(HomeRow row, AppLocalizations l10n) {
-    final merge = widget.prefs.effectiveMergeContinueWatchingNextUp;
+    final merge =
+        widget.prefs.effectiveMergeContinueWatchingNextUp && !usesTvRows;
     return localizeHomeRowTitle(
       row: row,
       l10n: l10n,
@@ -5488,9 +5636,16 @@ class HomeRowListState extends State<HomeRowList>
                   ),
                   itemBuilder: (context, index) {
                     if (includeMediaBar && index == 0) {
-                      return ValueListenableBuilder<bool>(
-                        valueListenable: _mediaBarVisibleNotifier,
-                        builder: (context, mediaBarVisible, _) {
+                      return ListenableBuilder(
+                        listenable: _mediaBarShownInputs,
+                        builder: (context, _) {
+                          // On a TV it's gone once a row has focus, or its
+                          // foot would stick out above the row.
+                          final mediaBarVisible =
+                              _mediaBarVisible &&
+                              !(usesTvRows &&
+                                  _activeFocusedRowIndex != null &&
+                                  !_mediaBarFocusNode.hasFocus);
                           return AnimatedOpacity(
                             duration: _mediaBarFadeDuration,
                             curve: Curves.easeInOutCubic,
@@ -5741,6 +5896,7 @@ class HomeRowListState extends State<HomeRowList>
                             padding: EdgeInsets.symmetric(
                               vertical: (PlatformDetection.isTV &&
                                       !fullScreenRows &&
+                                      !_pageUsesModernLayout() &&
                                       !_rowShowsBand(rowIndex) &&
                                       rowIndex == activeRowIndex)
                                   ? _focusedRowExtraSpacing
@@ -5812,6 +5968,21 @@ class HomeRowListState extends State<HomeRowList>
             }
             return const SizedBox.shrink();
           },
+        ),
+        ValueListenableBuilder<_CardTrailer?>(
+          valueListenable: _cardTrailer,
+          builder: (context, trailer, _) => trailer == null
+              ? const SizedBox.shrink()
+              : Positioned.fromRect(
+                  rect: trailer.rect,
+                  child: _CardTrailerView(
+                    trailer: trailer,
+                    muted: !prefs.get(UserPreferences.previewAudioEnabled),
+                    onStarted: _onCardTrailerStarted,
+                    onCompleted: _onPreviewCompleted,
+                    onFailed: _onCardTrailerFailed,
+                  ),
+                ),
         ),
       ],
     ),
@@ -6442,7 +6613,11 @@ class HomeRowListState extends State<HomeRowList>
               : lockedRowHeight,
           itemExtent: firstCardWidth,
           itemSpacing: itemSpacing,
-          leadingPadding: isRowsV2 ? _kHomeRowLabelInset : 0,
+          // A TV holds the focused card under the row's title, which leaves
+          // the edge of the one before it in view.
+          leadingPadding: isRowsV2 && !(usesTvRows && glide != null)
+              ? _kHomeRowLabelInset
+              : 0,
           glide: glide,
           clipBehavior: (isRowsV2 || cardExpansion) ? Clip.none : Clip.hardEdge,
           padding: EdgeInsetsDirectional.fromSTEB(
@@ -6675,8 +6850,20 @@ class HomeRowListState extends State<HomeRowList>
                   final String cardTitle;
                   final String? cardSubtitle;
                   final Widget? cardSubtitleWidget;
+                  final tvLogo = usesTvRows && glide != null
+                      ? homeRowLogoUrl(item, imageApi)
+                      : null;
 
-          if (item.type == 'Episode') {
+          if (usesTvRows &&
+              glide != null &&
+              effectiveV2Focused &&
+              const {'Episode', 'Series', 'Movie'}.contains(item.type)) {
+            cardTitle = item.type == 'Episode'
+                ? item.seriesName ?? item.name
+                : item.name;
+            cardSubtitle = null;
+            cardSubtitleWidget = _tvCardInfo(item);
+          } else if (item.type == 'Episode') {
             final episodeInfo = item.seasonEpisodeLabel(l10n);
             cardTitle = item.seriesName ?? item.name;
             if (isRowsV2 && effectiveV2Focused) {
@@ -6782,7 +6969,8 @@ class HomeRowListState extends State<HomeRowList>
                               : cardTitle),
                     showLabel: !isWatchingNow && !isCarousel,
                     // A Thumb picture has the title drawn on it.
-                    titleInArtwork: glide != null && _hasTitleArtwork(item),
+                    titleInArtwork: glide != null &&
+                        (_hasTitleArtwork(item) || tvLogo != null),
                     imageOverlays: isWatchingNow
                         ? _buildWatchingNowOverlays(item, l10n)
                         : (isSeerrGenreCard
@@ -6809,6 +6997,27 @@ class HomeRowListState extends State<HomeRowList>
                                 v2PortraitAspect,
                               ),
                             ),
+                          ),
+                        ),
+                      if (tvLogo != null &&
+                          modernPosterOpacity(v2Open) > 0)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: v2PortraitWidth,
+                          child: Opacity(
+                            opacity: modernPosterOpacity(v2Open),
+                            child: CardLogo(url: tvLogo),
+                          ),
+                        ),
+                      if (tvLogo != null &&
+                          !_hasTitleArtwork(item) &&
+                          modernDetailsOpacity(v2Open) > 0)
+                        Positioned.fill(
+                          child: Opacity(
+                            opacity: modernDetailsOpacity(v2Open),
+                            child: CardLogo(url: tvLogo, wide: true),
                           ),
                         ),
                     ],
@@ -7012,6 +7221,38 @@ class HomeRowListState extends State<HomeRowList>
       tagForType(item, 'Thumb') != null ||
       item.rawData['ParentThumbImageTag'] is String;
 
+  /// The lines under a TV's focused card: the episode and what's left of it,
+  /// or what the title is.
+  Widget _tvCardInfo(AggregatedItem item) {
+    Widget line(String text, {double alpha = 1}) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: AppColorScheme.onSurface.withValues(alpha: alpha),
+        fontSize: 15,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    if (item.type != 'Episode') return line(homeRowTvLine(item));
+    final season = item.parentIndexNumber;
+    final episode = item.indexNumber;
+    final timeLeft = homeRowTimeLeft(item);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        line(
+          season != null && episode != null
+              ? 'S$season E$episode \u2022 ${item.name}'
+              : item.name,
+        ),
+        if (timeLeft.isNotEmpty) line(timeLeft, alpha: 0.82),
+      ],
+    );
+  }
+
   Widget _buildV2ExtendedSection(
     AggregatedItem item,
     String itemKey, {
@@ -7026,7 +7267,9 @@ class HomeRowListState extends State<HomeRowList>
         ratingSettings: UserPreferences.homeRowsRatings,
         cardWidth: cardWidth,
         detailsWidth: detailsWidth,
-        overview: isAudioRow ? null : item.overview,
+        overview: isAudioRow || (usesTvRows && item.type == 'Episode')
+            ? null
+            : item.overview,
         communityRating: item.communityRating,
         criticRating: item.criticRating,
         personalRating: item.personalRating,
@@ -7878,6 +8121,126 @@ class _SidebarEdgeClipper extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_SidebarEdgeClipper oldClipper) => false;
+}
+
+/// What the web player over the focused card shows.
+@immutable
+class _CardTrailer {
+  const _CardTrailer({
+    required this.videoId,
+    required this.rect,
+    this.logoUrl,
+    this.playedPercentage,
+    this.playing = false,
+    this.shown = false,
+  });
+
+  final String videoId;
+  final Rect rect;
+  final String? logoUrl;
+  final double? playedPercentage;
+
+  /// Off, the player stays loaded with nothing playing.
+  final bool playing;
+
+  /// Whether the picture has arrived, so it can cover the artwork.
+  final bool shown;
+
+  _CardTrailer stopped() => _with(playing: false, shown: false);
+  _CardTrailer shownNow() => _with(playing: true, shown: true);
+
+  _CardTrailer _with({required bool playing, required bool shown}) =>
+      _CardTrailer(
+        videoId: videoId,
+        rect: rect,
+        logoUrl: logoUrl,
+        playedPercentage: playedPercentage,
+        playing: playing,
+        shown: shown,
+      );
+}
+
+class _CardTrailerView extends StatelessWidget {
+  const _CardTrailerView({
+    required this.trailer,
+    required this.muted,
+    required this.onStarted,
+    required this.onCompleted,
+    required this.onFailed,
+  });
+
+  final _CardTrailer trailer;
+  final bool muted;
+  final VoidCallback onStarted;
+  final VoidCallback onCompleted;
+  final VoidCallback onFailed;
+
+  @override
+  Widget build(BuildContext context) {
+    // A touch larger than the card, so no black line shows at its edges.
+    const overscan = 1.03;
+    final width = trailer.rect.width * overscan;
+    final height = trailer.rect.height * overscan;
+    final played = trailer.playedPercentage;
+    return IgnorePointer(
+      child: ExcludeFocus(
+        child: AnimatedOpacity(
+          opacity: trailer.shown ? 1 : 0,
+          // Gone at once when focus moves on, since the card is moving too.
+          duration: Duration(milliseconds: trailer.shown ? 450 : 0),
+          child: ClipRRect(
+            borderRadius: AppRadius.circular(8),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                OverflowBox(
+                  minWidth: width,
+                  maxWidth: width,
+                  minHeight: height,
+                  maxHeight: height,
+                  child: WebYouTubeTrailer(
+                    key: const ValueKey('home-card-trailer'),
+                    videoId: trailer.videoId,
+                    suspended: !trailer.playing,
+                    muted: muted,
+                    loop: false,
+                    ignorePointer: true,
+                    onPlaybackStarted: onStarted,
+                    onCompleted: onCompleted,
+                    onAutoplayFailed: onFailed,
+                    onEmbeddedUnavailable: onFailed,
+                    autoplayTimeout: const Duration(seconds: 9),
+                  ),
+                ),
+                if (trailer.logoUrl case final url?)
+                  CardLogo(url: url, wide: true),
+                if (played != null && played > 0 && played < 100)
+                  Positioned(
+                    left: 6,
+                    right: 6,
+                    bottom: 6,
+                    child: ClipRRect(
+                      borderRadius: AppRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: played / 100,
+                        minHeight: 6,
+                        backgroundColor: AppColorScheme.scrim.withValues(
+                          alpha: 0.54,
+                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppColorScheme.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PreviewCardShell extends StatelessWidget {

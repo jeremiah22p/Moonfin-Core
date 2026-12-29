@@ -182,8 +182,14 @@ class _MediaBarState extends State<MediaBar>
     with WidgetsBindingObserver
     implements AudioOwnable {
   static const _openTimeout = Duration(seconds: 10);
-  static const _previewRevealDelay = Duration(seconds: 3);
-  static const _trailerPrepareDebounce = Duration(milliseconds: 500);
+  // A bar that keeps its title over the trailer can start it almost at once.
+  // The others cover their text with it, so they leave time to read first.
+  Duration get _previewRevealDelay => _keepsTitleOverTrailer
+      ? const Duration(milliseconds: 500)
+      : const Duration(seconds: 3);
+  Duration get _trailerPrepareDebounce => _keepsTitleOverTrailer
+      ? const Duration(milliseconds: 200)
+      : const Duration(milliseconds: 500);
   static const _trailerResolveTimeout = Duration(seconds: 10);
   static const _mediaKitTrailerReadyTimeout = Duration(seconds: 15);
   static const _youtubeRevealBufferDelay = Duration(milliseconds: 900);
@@ -257,6 +263,12 @@ class _MediaBarState extends State<MediaBar>
     }
   }
 
+  /// Whether the title and buttons stay up while the trailer plays inside the
+  /// bar's frame, as a theme's tree with the Aya look does off phones.
+  bool get _keepsTitleOverTrailer =>
+      !PlatformDetection.useMobileUi &&
+      activeMediaBarLayout(widget.prefs)?.look == 'aya';
+
   /// Whether a trailer's video is showing over the art.
   bool get _trailerVideoShown =>
       (_activeYouTubeVideoId != null ||
@@ -270,6 +282,9 @@ class _MediaBarState extends State<MediaBar>
   void _publishTrailerImmersive(bool value) {
     // Keep the screensaver from arming while a trailer plays on any backend.
     _screensaverController.setMediaBarTrailerActive(value);
+    // A trailer inside the frame has nothing to clear out of its way, so the
+    // navbar stays put.
+    value = value && !_keepsTitleOverTrailer;
     if (NavigationLayout.trailerImmersiveNotifier.value == value) return;
     final phase = SchedulerBinding.instance.schedulerPhase;
     if (phase == SchedulerPhase.idle ||
@@ -280,7 +295,7 @@ class _MediaBarState extends State<MediaBar>
         // Re-derive the value because the state may have changed again
         // within the frame.
         NavigationLayout.trailerImmersiveNotifier.value =
-            mounted && _isTrailerPlayingValue;
+            mounted && _isTrailerPlayingValue && !_keepsTitleOverTrailer;
       });
     }
   }
@@ -2093,7 +2108,7 @@ class _MediaBarState extends State<MediaBar>
 
     final buttons = item == null || !placed.containsKey('buttons')
         ? const <MakdButton>[]
-        : makdButtonsFor(item);
+        : _barButtons(item);
     final ring = _makdRing(buttons);
 
     // Arrows a tree leaves out still sit at the edges, since a mouse has no
@@ -2147,16 +2162,20 @@ class _MediaBarState extends State<MediaBar>
     };
     // Everything but the art and the arrows steps aside for a trailer. Aya
     // plays it inside its frame, so there the title and buttons stay and only
-    // the longer text [fades].
-    final keepsTitle = tree.look == 'aya' && !isMobile;
-    Widget stepAside(Widget child, {bool fades = false}) => IgnorePointer(
-      ignoring: _isTrailerPlaying && (!keepsTitle || fades),
-      child: AnimatedOpacity(
-        opacity: _isTrailerPlaying && (!keepsTitle || fades) ? 0 : 1,
-        duration: const Duration(milliseconds: 300),
-        child: child,
-      ),
-    );
+    // the longer text [fades], a few seconds in.
+    final keepsTitle = _keepsTitleOverTrailer;
+    Widget stepAside(Widget child, {bool fades = false}) => keepsTitle
+        ? (fades
+              ? _FoldsForTrailer(playing: _trailerVideoShown, child: child)
+              : child)
+        : IgnorePointer(
+            ignoring: _isTrailerPlaying,
+            child: AnimatedOpacity(
+              opacity: _isTrailerPlaying ? 0 : 1,
+              duration: const Duration(milliseconds: 300),
+              child: child,
+            ),
+          );
     // A block that changes with the slide crossfades to the next one.
     Widget perSlide(String id, Widget child) => stepAside(
       AnimatedSwitcher(
@@ -2206,13 +2225,19 @@ class _MediaBarState extends State<MediaBar>
       return whole ? art : layoutPicture(art);
     }
 
-    final overview = item == null ? '' : cleanOverview(item.overview);
+    final overview = item == null
+        ? ''
+        : keepsTitle
+        ? shortOverview(item.overview)
+        : cleanOverview(item.overview);
     final overviewStyle = (isMobile
             ? theme.textTheme.bodySmall
             : theme.textTheme.bodyMedium)
         ?.copyWith(
           color: AppColorScheme.onSurface.withValues(alpha: 0.9),
           shadows: _textShadows,
+          fontSize: keepsTitle ? 15 : null,
+          height: keepsTitle ? 1.35 : null,
         );
     final overviewLines = isMobile ? 2 : 3;
 
@@ -2248,18 +2273,37 @@ class _MediaBarState extends State<MediaBar>
               ),
             ),
           ),
-        'info': perSlide('info', _MetadataRow(item: item)),
+        'info': perSlide(
+          'info',
+          keepsTitle
+              ? Text(
+                  _shortInfoLine(item),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    shadows: _textShadows,
+                  ),
+                )
+              : _MetadataRow(item: item),
+        ),
         if (_slideRatings(item) case final ratings?)
           'ratings': perSlide('ratings', ratings),
         if (overview.isNotEmpty)
           'overview': perSlide(
             'overview',
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860),
+              constraints: BoxConstraints(maxWidth: keepsTitle ? 380 : 860),
               // A set height, so the blocks under it hold still from one
               // slide to the next.
+              // Over a trailer it folds away, so there it's only as tall as its
+              // text.
               child: SizedBox(
-                height: (overviewStyle?.fontSize ?? 14) * 1.4 * overviewLines,
+                height: keepsTitle
+                    ? null
+                    : (overviewStyle?.fontSize ?? 14) * 1.4 * overviewLines,
                 child: Text(
                   overview,
                   style: overviewStyle,
@@ -2276,6 +2320,7 @@ class _MediaBarState extends State<MediaBar>
               'buttons',
               MediaBarTreeButtons(
                 item: item,
+                buttons: buttons,
                 isFavorite: _isMakdFavorite(item),
                 focused: ring,
                 onPressed: (button) =>
@@ -2549,6 +2594,8 @@ class _MediaBarState extends State<MediaBar>
         child: Padding(
           padding: child is LayoutBlock && child.id == 'dots'
               ? AyaMediaBar.indicatorInsets
+              : keepsTitle
+              ? const EdgeInsets.fromLTRB(32, 24, 32, 24)
               : AyaMediaBar.contentInsets,
           child: LayoutBuilder(
             builder: (context, box) => OverflowBox(
@@ -2963,6 +3010,13 @@ class _MediaBarState extends State<MediaBar>
       );
 
   /// The button the remote is on, ringed only while keys drive focus.
+  /// The buttons under [item]'s title. A bar that keeps them over its trailer
+  /// has only Play and More Info.
+  List<MakdButton> _barButtons(MediaBarSlideItem item) => [
+    for (final button in makdButtonsFor(item))
+      if (button != MakdButton.favorite || !_keepsTitleOverTrailer) button,
+  ];
+
   MakdButton? _makdRing(List<MakdButton> buttons) =>
       _makdFocused &&
           buttons.isNotEmpty &&
@@ -2988,7 +3042,7 @@ class _MediaBarState extends State<MediaBar>
   ) {
     final key = event.logicalKey;
     final item = items.elementAtOrNull(_currentIndex);
-    final buttons = item == null ? const <MakdButton>[] : makdButtonsFor(item);
+    final buttons = item == null ? const <MakdButton>[] : _barButtons(item);
     final index = buttons.isEmpty
         ? 0
         : _makdButton.clamp(0, buttons.length - 1);
@@ -3850,6 +3904,86 @@ class _SlideInfoCard extends StatelessWidget {
             ),
     );
   }
+}
+
+/// "Show \u2022 Fantasy \u2022 2024 \u2022 1 Season \u2022 TV-14".
+String _shortInfoLine(MediaBarSlideItem item) {
+  final series = item.itemType == 'Series';
+  final seasons = series ? item.childCount ?? 0 : 0;
+  final runtime = item.runtime;
+  return [
+    if (series) 'Show' else if (item.itemType == 'Movie') 'Movie',
+    ?mainGenre(item.genres),
+    if (item.year case final year?) '$year',
+    if (seasons > 0) seasons == 1 ? '1 Season' : '$seasons Seasons',
+    if (!series && runtime != null && runtime.inMinutes > 0)
+      runtime.inHours > 0
+          ? '${runtime.inHours}h ${runtime.inMinutes.remainder(60)}m'
+          : '${runtime.inMinutes}m',
+    if (item.officialRating case final rating? when rating.isNotEmpty) rating,
+  ].join(' \u2022 ');
+}
+
+/// Text that stays up for the first few seconds of a trailer, then fades and
+/// folds away, so what sits above it slides down into its place.
+class _FoldsForTrailer extends StatefulWidget {
+  const _FoldsForTrailer({required this.playing, required this.child});
+
+  final bool playing;
+  final Widget child;
+
+  @override
+  State<_FoldsForTrailer> createState() => _FoldsForTrailerState();
+}
+
+class _FoldsForTrailerState extends State<_FoldsForTrailer> {
+  static const _readingTime = Duration(seconds: 4);
+
+  Timer? _timer;
+  bool _folded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.playing) _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FoldsForTrailer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing == widget.playing) return;
+    _timer?.cancel();
+    if (widget.playing) {
+      _startTimer();
+    } else {
+      _folded = false;
+    }
+  }
+
+  void _startTimer() {
+    _timer = Timer(_readingTime, () {
+      if (mounted) setState(() => _folded = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedAlign(
+    alignment: AlignmentDirectional.topStart,
+    heightFactor: _folded ? 0 : 1,
+    duration: const Duration(milliseconds: 600),
+    curve: Curves.easeInOutCubic,
+    child: AnimatedOpacity(
+      opacity: _folded ? 0 : 1,
+      duration: const Duration(milliseconds: 300),
+      child: widget.child,
+    ),
+  );
 }
 
 class _MetadataRow extends StatelessWidget {

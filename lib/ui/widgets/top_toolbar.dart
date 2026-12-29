@@ -61,11 +61,11 @@ import '../navigation/app_router.dart';
 import 'adaptive/sf_symbol.dart';
 import 'user_avatar_image.dart';
 
-const _kToolbarHeightTV = 95.0;
+const _kToolbarHeightTV = 72.0;
 const _kToolbarHeightDesktop = 80.0;
 const _kToolbarHeightMobile = 60.0;
 const _kOverscanH = 48.0;
-const _kOverscanV = 27.0;
+const _kOverscanV = 15.0;
 const _kNavbarBackdrop = Color(0x1AFFFFFF);
 const _kAvatarSize = 40.0;
 const _kPillRadius = 36.0;
@@ -656,6 +656,10 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
 
   bool get _showBackArrow => widget.showBackButton && !PlatformDetection.isTV;
 
+  /// Whether Tabline's tabs sit in the middle of the bar, as on a TV.
+  bool get _centersTabs =>
+      _style == TopNavbarStyle.tabline && PlatformDetection.isTV;
+
   TopNavbarStyle get _style =>
       NavigationLayout.sanitizeNavbarPosition(
             _prefs.get(UserPreferences.navbarPosition),
@@ -843,27 +847,32 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     );
   }
 
+  Widget _buildSearchIcon() => NavButtonStyle(
+    style: TopNavbarStyle.classic,
+    child: _orderButton(
+      order: _centersTabs ? 0.5 : 95,
+      child: ExpandableIconButton(
+        key: const ValueKey('toolbar_search'),
+        icon: Icons.search_rounded,
+        // A label opening beside centered tabs would push them all aside.
+        label: _centersTabs ? '' : AppLocalizations.of(context).search,
+        baseColor: Colors.white.withValues(alpha: 0.85),
+        onPressed: () {
+          if (_isActive(Destinations.search)) return;
+          context.navigateTopLevel(Destinations.search);
+        },
+      ),
+    ),
+  );
+
   Widget _buildTablineEnd({required bool showClock}) {
-    final l10n = AppLocalizations.of(context);
     return NavButtonStyle(
       style: TopNavbarStyle.classic,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _orderButton(
-            order: 95,
-            child: ExpandableIconButton(
-              key: const ValueKey('toolbar_search'),
-              icon: Icons.search_rounded,
-              label: l10n.search,
-              baseColor: Colors.white.withValues(alpha: 0.85),
-              onPressed: () {
-                if (_isActive(Destinations.search)) return;
-                context.navigateTopLevel(Destinations.search);
-              },
-            ),
-          ),
+          _buildSearchIcon(),
           if (showClock && !PlatformDetection.useMobileUi) ...[
             const SizedBox(width: 18),
             Center(child: _buildEnd()),
@@ -1191,7 +1200,11 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
               left: 0,
               right: 0,
               top: 0,
-              height: top + totalHeight * 1.9,
+              // On a TV the bar stays up over the rows, whose titles start
+              // right under it.
+              height:
+                  top +
+                  totalHeight * (PlatformDetection.useLeanbackUi ? 0.9 : 1.9),
               child: const IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(gradient: kTablineScrim),
@@ -1235,6 +1248,32 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }) {
     final isMobile = PlatformDetection.useMobileUi;
     final rowHeight = toolbarHeight - vPad * 2;
+    // A TV centers the tabs with search beside them, and the avatar keeps to
+    // the start.
+    if (_centersTabs) {
+      return SizedBox(
+        height: rowHeight,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 56),
+              child: _buildCenter(),
+            ),
+            if (_showAvatar)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _orderButton(order: 0, child: _buildAvatar()),
+              ),
+            if (showClock)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _buildEnd(),
+              ),
+          ],
+        ),
+      );
+    }
     if (style == TopNavbarStyle.tabline) {
       return SizedBox(
         height: rowHeight,
@@ -1457,7 +1496,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     }
 
     return Align(
-      alignment: style == TopNavbarStyle.classic
+      alignment: style == TopNavbarStyle.classic || _centersTabs
           ? Alignment.center
           : AlignmentDirectional.centerStart,
       child: _wrapPill(
@@ -1468,6 +1507,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_centersTabs) ...[_buildSearchIcon(), _gap()],
               _orderButton(
                 order: (order++).toDouble(),
                 child: ExpandableIconButton(
@@ -1744,7 +1784,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                 _buildSettingsButton(
                   // Settings ends the classic row. Tabline has search and the
                   // avatar after it.
-                  endsRow: style == TopNavbarStyle.classic,
+                  endsRow: style == TopNavbarStyle.classic || _centersTabs,
                   inlineLibrariesBefore:
                       useInlineLibraries &&
                       showLibraries &&
