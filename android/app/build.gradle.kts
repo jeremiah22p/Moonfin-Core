@@ -26,8 +26,13 @@ val keystoreStoreType = keystoreProperties
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
 
+// The alias and the key's own password are only needed for a key that differs
+// from the ones JellyJerm's was made with.
+fun keystoreValue(name: String, fallback: String?): String? =
+    keystoreProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
+val keystorePassword = keystoreValue("storePassword", null)
 val hasReleaseKeystore = rootProject.file("app/release.keystore").exists() &&
-    (keystoreProperties.getProperty("keyAlias")?.isNotBlank() == true)
+    keystorePassword != null
 
 android {
     namespace = "org.moonfin.androidtv"
@@ -89,9 +94,9 @@ android {
             if (hasReleaseKeystore) {
                 storeFile = file("release.keystore")
                 storeType = keystoreStoreType
-                storePassword = keystoreProperties["storePassword"] as String?
-                keyAlias = keystoreProperties["keyAlias"] as String?
-                keyPassword = keystoreProperties["keyPassword"] as String?
+                storePassword = keystorePassword
+                keyAlias = keystoreValue("keyAlias", "jellyjerm")
+                keyPassword = keystoreValue("keyPassword", keystorePassword)
             }
         }
     }

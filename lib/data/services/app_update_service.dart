@@ -47,8 +47,12 @@ class AppUpdateService {
   AppUpdateService(this._store, this._userPreferences);
 
   static const _latestReleaseHost = 'api.github.com';
-  static const _latestReleasePath = '/repos/Moonfin-Client/Moonfin-Core/releases/latest';
+  static const _latestReleasePath = '/repos/jeremiah22p/Moonfin-Core/releases/latest';
   static const _checkCooldown = Duration(hours: 24);
+
+  /// A TV asks with a dialog when the app opens, so a new build shows up the
+  /// same evening.
+  static const _tvCheckCooldown = Duration(hours: 1);
 
   static const _lastCheckMsKey = 'app_update_last_check_ms';
   static const _lastNotifiedVersionKey = 'app_update_last_notified_version';
@@ -87,6 +91,17 @@ class AppUpdateService {
     return result.update;
   }
 
+  /// The check a TV makes as the app opens. An update put off is offered again.
+  Future<DesktopUpdateInfo?> checkForTvUpdate() async {
+    final result = await _checkForUpdate(
+      enforceCooldown: true,
+      respectNotificationPreference: true,
+      suppressIfAlreadyNotified: false,
+      cooldown: _tvCheckCooldown,
+    );
+    return result.update;
+  }
+
   Future<DesktopUpdateInfo?> checkForUpdateNow() async {
     final result = await checkForUpdateNowDetailed();
     return result.update;
@@ -104,6 +119,7 @@ class AppUpdateService {
     required bool enforceCooldown,
     required bool respectNotificationPreference,
     required bool suppressIfAlreadyNotified,
+    Duration cooldown = _checkCooldown,
   }) async {
     if (!AppDistribution.supportsInAppUpdates) {
       return const DesktopUpdateCheckResult(
@@ -130,7 +146,7 @@ class AppUpdateService {
     final lastCheckMs = _store.getInt(_lastCheckMsKey);
     if (enforceCooldown && lastCheckMs != null && lastCheckMs > 0) {
       final lastCheckAt = DateTime.fromMillisecondsSinceEpoch(lastCheckMs, isUtc: true);
-      if (now.difference(lastCheckAt) < _checkCooldown) {
+      if (now.difference(lastCheckAt) < cooldown) {
         return const DesktopUpdateCheckResult(
           status: DesktopUpdateCheckStatus.rateLimited,
         );
@@ -227,7 +243,7 @@ class AppUpdateService {
       }
 
       final htmlUrl = decoded['html_url']?.toString() ??
-          'https://github.com/Moonfin-Client/Moonfin-Core/releases/latest';
+          'https://github.com/jeremiah22p/Moonfin-Core/releases/latest';
 
       final assetsJson = decoded['assets'];
       final assets = <_ReleaseAsset>[];

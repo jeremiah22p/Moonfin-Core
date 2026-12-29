@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -42,6 +44,8 @@ Future<void> showAppUpdateDialog(
   DesktopUpdateInfo update,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final installs =
+      Platform.isAndroid && update.downloadUri.path.endsWith('.apk');
 
   final choice = await showStyledPlayerDialog<String>(
     context,
@@ -50,17 +54,20 @@ Future<void> showAppUpdateDialog(
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!PlatformDetection.isTV)
+        if (installs || !PlatformDetection.isTV)
           _UpdateOption(
             icon: Icons.download_rounded,
-            label: l10n.download,
+            label: installs ? 'Update now' : l10n.download,
             value: 'download',
+            autofocus: PlatformDetection.isTV,
           ),
-        _UpdateOption(
-          icon: Icons.article_outlined,
-          label: l10n.readReleaseNotes,
-          value: 'notes',
-        ),
+        // A TV has no browser to read them in.
+        if (!PlatformDetection.isTV)
+          _UpdateOption(
+            icon: Icons.article_outlined,
+            label: l10n.readReleaseNotes,
+            value: 'notes',
+          ),
       ],
     ),
   );
@@ -68,9 +75,9 @@ Future<void> showAppUpdateDialog(
   if (choice == null || !context.mounted) return;
 
   if (choice == 'download' &&
-      Platform.isWindows &&
+      (Platform.isWindows || installs) &&
       update.downloadUri.isScheme('https')) {
-    await _downloadAndInstallWindowsUpdate(context, update);
+    await _downloadAndInstallUpdate(context, update);
     return;
   }
 
@@ -79,7 +86,11 @@ Future<void> showAppUpdateDialog(
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> _downloadAndInstallWindowsUpdate(
+const _updateChannel = MethodChannel('moonfin/app_update');
+
+/// Downloads the update and hands it to the system's installer, which on
+/// Android asks before it replaces the app.
+Future<void> _downloadAndInstallUpdate(
   BuildContext context,
   DesktopUpdateInfo update,
 ) async {
@@ -87,7 +98,9 @@ Future<void> _downloadAndInstallWindowsUpdate(
   final valueNotifier = ValueNotifier<double>(0.0);
   final errorNotifier = ValueNotifier<String?>(null);
 
-  showStyledPlayerDialog<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var showing = true;
+  final dialog = showStyledPlayerDialog<void>(
     context,
     title: l10n.updating,
     barrierDismissible: false,
@@ -112,6 +125,7 @@ Future<void> _downloadAndInstallWindowsUpdate(
                   Align(
                     alignment: Alignment.bottomRight,
                     child: TextButton(
+                      autofocus: PlatformDetection.isTV,
                       onPressed: () => Navigator.of(dialogContext).pop(),
                       child: Text(
                         l10n.close,
@@ -145,9 +159,18 @@ Future<void> _downloadAndInstallWindowsUpdate(
     ),
   );
 
+  unawaited(dialog.whenComplete(() => showing = false));
+
   try {
     final tempDir = await getTemporaryDirectory();
-    final file = File('${tempDir.path}${Platform.pathSeparator}moonfin_updater.exe');
+    // The folder DownloadFileProvider shares with the installer.
+    final updates = await Directory(
+      '${tempDir.path}${Platform.pathSeparator}updates',
+    ).create();
+    final file = File(
+      '${updates.path}${Platform.pathSeparator}'
+      '${Platform.isAndroid ? 'update.apk' : 'moonfin_updater.exe'}',
+    );
     if (await file.exists()) {
       await file.delete();
     }
@@ -180,6 +203,12 @@ Future<void> _downloadAndInstallWindowsUpdate(
       client.close();
     }
 
+    if (Platform.isAndroid) {
+      await _updateChannel.invokeMethod<void>('install', file.path);
+      if (showing && navigator.mounted) navigator.pop();
+      return;
+    }
+
     await Process.start(
       file.path,
       [],
@@ -187,7 +216,7 @@ Future<void> _downloadAndInstallWindowsUpdate(
     );
     exit(0);
   } catch (e) {
-    debugPrint('Windows in-app update failed: $e');
+    debugPrint('In-app update failed: $e');
     errorNotifier.value = l10n.updateDownloadFailed;
   }
 }
@@ -196,16 +225,19 @@ class _UpdateOption extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final bool autofocus;
 
   const _UpdateOption({
     required this.icon,
     required this.label,
     required this.value,
+    this.autofocus = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      autofocus: autofocus,
       onTap: () => Navigator.of(context).pop(value),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),

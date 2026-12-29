@@ -8,6 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/services/app_update_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/platform_detection.dart';
+import '../navigation/app_router.dart';
+import '../navigation/destinations.dart';
+import 'app_update_dialog.dart';
+import 'modern_row.dart' show usesTvRows;
 import 'status_banner_pill.dart';
 
 /// Floating glass pill announcing a newer GitHub release. Mirrors the offline
@@ -64,8 +68,31 @@ class _AppUpdateBannerState extends State<AppUpdateBanner>
     super.dispose();
   }
 
+  /// On a TV the update asks for itself once Home is up, since the banner
+  /// can't be reached with a remote.
+  Future<void> _askOnTv() async {
+    final update = await GetIt.instance<AppUpdateService>().checkForTvUpdate();
+    if (update == null) return;
+    final delegate = appRouter.routerDelegate;
+    for (var i = 0; i < 60 && mounted; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final top = delegate.navigatorKey.currentContext;
+      if (delegate.currentConfiguration.uri.path != Destinations.home ||
+          top == null ||
+          !top.mounted) {
+        continue;
+      }
+      await showAppUpdateDialog(top, update);
+      return;
+    }
+  }
+
   Future<void> _check() async {
     try {
+      if (widget.checkForUpdate == null && usesTvRows) {
+        await _askOnTv();
+        return;
+      }
       final check =
           widget.checkForUpdate ??
           GetIt.instance<AppUpdateService>().checkForUpdateIfDue;

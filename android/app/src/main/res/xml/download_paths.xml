@@ -2,4 +2,6 @@
 <paths>
     <!-- All of /storage, because an SD card sits there under an id of its own. -->
     <root-path name="storage" path="storage/" />
+    <!-- An update on its way to the system installer. -->
+    <cache-path name="updates" path="updates/" />
 </paths>
