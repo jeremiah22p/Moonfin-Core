@@ -498,12 +498,16 @@ class _HomeShellState extends State<_HomeShell>
 
   void _onSelectionSettled(AggregatedItem? item) {
     if (!mounted) return;
+    _maybePlayThemeMusic(item);
+    // Holds the media bar still while a pointer is on the rows. A TV's bar
+    // only plays while it has focus, and settling on it lands here too, so it
+    // would hold itself back.
+    if (usesTvRows) return;
     _isHoverPausedNotifier.value = true;
     _hoverPauseTimer?.cancel();
     _hoverPauseTimer = Timer(const Duration(seconds: 15), () {
       if (mounted) _isHoverPausedNotifier.value = false;
     });
-    _maybePlayThemeMusic(item);
   }
 
   void _maybeRegisterThemeMusic() {
@@ -5722,7 +5726,9 @@ class HomeRowListState extends State<HomeRowList>
                                           // isScrolledToTop already covers pausing during a scroll.
                                           final barPaused = isHoverPaused ||
                                               !isScrolledToTop ||
+                                              // A TV leaves it out the same way.
                                               (!PlatformDetection.isMobile &&
+                                                  !usesTvRows &&
                                                   _isActivelyScrolling) ||
                                               chromeAudioActive ||
                                               _screensaverVisible.value;
@@ -8369,7 +8375,7 @@ class _PreviewCardShell extends StatelessWidget {
         controls: NoVideoControls,
         fit: BoxFit.cover,
         pauseUponEnteringBackgroundMode: false,
-        fill: Colors.black,
+        fill: usesTvRows ? Colors.transparent : Colors.black,
       );
     } else {
       previewSurface = null;
@@ -8393,10 +8399,16 @@ class _PreviewCardShell extends StatelessWidget {
               child: IgnorePointer(
                 child: ClipRRect(
                   borderRadius: AppRadius.circular(8),
-                  child: ColoredBox(
-                    color: AppColorScheme.background,
-                    child: usesTvRows
-                        ? Stack(
+                  child: usesTvRows
+                      // The player has nothing to show for its first frames,
+                      // so the card's picture stays up and the clip fades in.
+                      ? TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: const Duration(milliseconds: 500),
+                          curve: const Interval(0.4, 1, curve: Curves.easeOut),
+                          builder: (context, opacity, child) =>
+                              Opacity(opacity: opacity, child: child),
+                          child: Stack(
                             fit: StackFit.expand,
                             children: [
                               previewSurface,
@@ -8405,9 +8417,12 @@ class _PreviewCardShell extends StatelessWidget {
                                 playedPercentage,
                               ),
                             ],
-                          )
-                        : previewSurface,
-                  ),
+                          ),
+                        )
+                      : ColoredBox(
+                          color: AppColorScheme.background,
+                          child: previewSurface,
+                        ),
                 ),
               ),
             ),

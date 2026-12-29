@@ -692,7 +692,7 @@ class _MediaBarState extends State<MediaBar>
   bool _isTrailerBlockedByFailure(String itemId) {
     final failedAt = _failedTrailerAt[itemId];
     if (failedAt == null) return false;
-    if (!PlatformDetection.isMobile) return true;
+    if (!PlatformDetection.isMobile && !PlatformDetection.isTV) return true;
     return DateTime.now().difference(failedAt) < _trailerFailureRetryDelay;
   }
 
@@ -1016,7 +1016,8 @@ class _MediaBarState extends State<MediaBar>
     if (!widget.prefs.resolveMediaBarTrailerPreview()) {
       return;
     }
-    if (!_isHomeRouteActive || widget.trailerPaused) {
+    // A held bar asks again when it's let go, so nothing is claimed for now.
+    if (!_isHomeRouteActive || widget.trailerPaused || widget.externallyPaused) {
       return;
     }
     if (_mainPlaybackActive) {
@@ -1106,6 +1107,10 @@ class _MediaBarState extends State<MediaBar>
     }
   }
 
+  void _releasePendingTrailer(MediaBarSlideItem item) {
+    if (_pendingTrailerItemId == item.itemId) _pendingTrailerItemId = null;
+  }
+
   Future<void> _prepareTrailerPreview(
     MediaBarSlideItem item,
     int resolveId,
@@ -1113,9 +1118,7 @@ class _MediaBarState extends State<MediaBar>
     if (!_trailerShouldBeActive()) {
       // An aborted prepare must not keep claiming the pending slot, or the
       // reschedule on unpause early-returns forever.
-      if (PlatformDetection.isMobile && _pendingTrailerItemId == item.itemId) {
-        _pendingTrailerItemId = null;
-      }
+      _releasePendingTrailer(item);
       return;
     }
     final client = _clientForServer(item.serverId);
@@ -1299,6 +1302,7 @@ class _MediaBarState extends State<MediaBar>
         await applyMpvClientCertificate(player, streamUrl);
         await player.open(media).timeout(_openTimeout);
         if (resolveId != _trailerResolveId || !_trailerShouldBeActive()) {
+          if (resolveId == _trailerResolveId) _releasePendingTrailer(item);
           await player.stop();
           return;
         }
