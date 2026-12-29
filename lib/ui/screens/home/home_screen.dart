@@ -3534,7 +3534,7 @@ class HomeRowListState extends State<HomeRowList>
 
   RowGlide _rowGlide(int rowIndex) => _rowGlides.putIfAbsent(
         _rowIdForIndex(rowIndex),
-        () => RowGlide(widget.prefs, soft: usesTvRows),
+        () => RowGlide(widget.prefs, soft: usesTvRows, framed: usesTvRows),
       );
 
   static const double _loadMoreTriggerDistance = 600.0;
@@ -6812,17 +6812,34 @@ class HomeRowListState extends State<HomeRowList>
         },
         itemBuilder: (ctx, item, idx, isFocused) {
           if (identical(item, _seeAllItem)) {
-            return _buildSeeAllCard(
+            Widget seeAll({bool? framed}) => _buildSeeAllCard(
               row: row,
               l10n: l10n,
-              width: firstCardWidth,
-              aspectRatio: isRowsV2
+              width: framed != null ? v2FocusedWidth : firstCardWidth,
+              aspectRatio: framed != null
+                  ? v2FocusedAspect
+                  : isRowsV2
                   ? v2PortraitAspect
                   : aspectRatioForRowItem(row.items.first, row, rowImageType),
-              isFocused: isFocused,
+              isFocused: framed ?? (isFocused && glide?.framed != true),
               isRowsV2: isRowsV2,
               focusColor: focusColor,
               cardExpansion: cardExpansion && !look.modernSpacing,
+            );
+            if (glide == null || !glide.framed) return seeAll();
+            return ModernFrameCard(
+              glide: glide,
+              index: idx,
+              posterWidth: firstCardWidth,
+              frameWidth: v2FocusedWidth,
+              itemSpacing: itemSpacing,
+              // The frame's cards keep to the top like the others do.
+              poster: (_) =>
+                  Align(alignment: Alignment.topLeft, child: seeAll()),
+              framed: (_, focused) => Align(
+                alignment: Alignment.topLeft,
+                child: seeAll(framed: focused),
+              ),
             );
           }
           final requestScale = artworkDevicePixelRatio(
@@ -6834,7 +6851,14 @@ class HomeRowListState extends State<HomeRowList>
               InputModeTracker.of(ctx) == InputMode.pointer;
           // How far the card has grown, from 0 to 1, and whether it shows as
           // focused. Without a glide a card is only ever all or nothing.
-          Widget buildCard(BuildContext ctx, double v2Open, bool v2Highlighted) {
+          // [still] keeps a trailer off it, and [textFade] fades its text.
+          Widget buildCard(
+            BuildContext ctx,
+            double v2Open,
+            bool v2Highlighted, {
+            bool still = false,
+            Widget Function(Widget text)? textFade,
+          }) {
           final effectiveV2Focused = v2Open >= 0.5;
           late final double ar;
           late final double width;
@@ -7076,6 +7100,7 @@ class HomeRowListState extends State<HomeRowList>
                               ? null
                               : cardTitle),
                     showLabel: !isWatchingNow && !isCarousel,
+                    labelWrapper: textFade,
                     // A Thumb picture has the title drawn on it.
                     titleInArtwork: glide != null &&
                         (_hasTitleArtwork(item) || tvLogo != null),
@@ -7246,6 +7271,7 @@ class HomeRowListState extends State<HomeRowList>
                       card: previewWrappedCard,
                       prefs: prefs,
                       open: glide != null ? v2Open : null,
+                      detailsWrapper: textFade,
                       details: showsCardDetails && v2Open >= modernDetailsStart
                           ? ModernHoverBuilder(
                               expansion: _v2Expansion,
@@ -7287,7 +7313,7 @@ class HomeRowListState extends State<HomeRowList>
 
           // A row holds a lot of cards, so only those that can play a preview
           // watch for one.
-          if (!canPreview) return cardShowing(ctx, false);
+          if (!canPreview || still) return cardShowing(ctx, false);
           return SelectorBuilder<bool>(
             listenable: _previewShowing,
             select: () =>
@@ -7297,6 +7323,27 @@ class HomeRowListState extends State<HomeRowList>
           );
           }
 
+          if (glide != null && glide.framed) {
+            return ModernFrameCard(
+              glide: glide,
+              index: idx,
+              posterWidth: v2PortraitWidth,
+              frameWidth: v2FocusedWidth,
+              itemSpacing: itemSpacing,
+              poster: (ctx) => buildCard(ctx, 0, false, still: true),
+              framed: (ctx, focused) => buildCard(
+                ctx,
+                1,
+                focused,
+                textFade: (text) => ListenableBuilder(
+                  listenable: glide,
+                  child: text,
+                  builder: (_, child) =>
+                      Opacity(opacity: glide.textOpacity(idx), child: child),
+                ),
+              ),
+            );
+          }
           if (glide != null) {
             return ModernGlideBuilder(
               glide: glide,

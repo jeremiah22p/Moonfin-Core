@@ -215,6 +215,141 @@ class ModernGlideBuilder extends StatelessWidget {
   }
 }
 
+/// One card of a row whose [RowGlide] is framed: its poster in the row, and
+/// the same title drawn wide in the frame at the row's leading edge.
+///
+/// The frame stays where it is at full size. A move fades the next title in
+/// over the one before it, while the posters slide on behind. The two cards
+/// that share the frame each work out where it is from their own place in the
+/// row, and the later one paints on top.
+class ModernFrameCard extends StatefulWidget {
+  const ModernFrameCard({
+    super.key,
+    required this.glide,
+    required this.index,
+    required this.posterWidth,
+    required this.frameWidth,
+    required this.itemSpacing,
+    required this.poster,
+    required this.framed,
+  });
+
+  final RowGlide glide;
+  final int index;
+  final double posterWidth;
+  final double frameWidth;
+  final double itemSpacing;
+  final WidgetBuilder poster;
+
+  /// The card in the frame, and whether its row has focus.
+  final Widget Function(BuildContext context, bool focused) framed;
+
+  @override
+  State<ModernFrameCard> createState() => _ModernFrameCardState();
+}
+
+class _ModernFrameCardState extends State<ModernFrameCard> {
+  // Kept from frame to frame, so a move only shifts and fades them.
+  late Widget _poster = _buildPoster();
+  ({bool focused, Widget child})? _framed;
+
+  Widget _buildPoster() => Builder(builder: widget.poster);
+
+  Widget _framedCard(bool focused) {
+    final kept = _framed;
+    if (kept != null && kept.focused == focused) return kept.child;
+    final build = widget.framed;
+    final child = Builder(builder: (context) => build(context, focused));
+    _framed = (focused: focused, child: child);
+    return child;
+  }
+
+  @override
+  void didUpdateWidget(covariant ModernFrameCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _poster = _buildPoster();
+    _framed = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final glide = widget.glide;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final posterStride = widget.posterWidth + widget.itemSpacing;
+    final frameStride = widget.frameWidth + widget.itemSpacing;
+    final growth = widget.frameWidth - widget.posterWidth;
+    return SelectorBuilder<(double, bool)>(
+      listenable: glide,
+      select: () => (
+        glide.distanceTo(widget.index).clamp(-1.0, 1.0),
+        glide.active,
+      ),
+      builder: (context, state) {
+        final (distance, focused) = state;
+        final open = 1 - distance.abs();
+        final ahead = distance > 0;
+        // What shows of the poster beside the frame.
+        final from = ahead
+            ? math.max(0.0, open * posterStride - widget.itemSpacing)
+            : 0.0;
+        final to = ahead ? double.infinity : -distance * posterStride;
+        return SizedBox(
+          width: widget.posterWidth + growth * open,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PositionedDirectional(
+                start: ahead ? growth * open : 0,
+                top: 0,
+                bottom: 0,
+                width: widget.posterWidth,
+                child: ClipRect(
+                  clipBehavior: open > 0 ? Clip.hardEdge : Clip.none,
+                  clipper: _BesideFrame(from: from, to: to, rtl: rtl),
+                  child: _poster,
+                ),
+              ),
+              if (open > 0)
+                PositionedDirectional(
+                  start: -distance * (ahead ? frameStride : posterStride),
+                  top: 0,
+                  bottom: 0,
+                  width: widget.frameWidth,
+                  child: Opacity(
+                    opacity: ahead ? _smoothstep(0, 1, open) : 1,
+                    child: _framedCard(focused),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The strip of a poster from [from] to [to] along the row.
+class _BesideFrame extends CustomClipper<Rect> {
+  const _BesideFrame({required this.from, required this.to, required this.rtl});
+
+  final double from;
+  final double to;
+  final bool rtl;
+
+  @override
+  Rect getClip(Size size) {
+    final start = math.min(from, size.width);
+    final end = to.clamp(start, size.width);
+    return rtl
+        ? Rect.fromLTRB(size.width - end, 0, size.width - start, size.height)
+        : Rect.fromLTRB(start, 0, end, size.height);
+  }
+
+  @override
+  bool shouldReclip(_BesideFrame oldClipper) =>
+      oldClipper.from != from || oldClipper.to != to || oldClipper.rtl != rtl;
+}
+
 /// Builds a grown card's details knowing whether the pointer is on it. The
 /// card's selector only rebuilds when it grows or shrinks, so this picks up
 /// hover on a card focus already grew, and follows the row's scroll while
@@ -259,6 +394,7 @@ class ModernExpandingCard extends StatelessWidget {
     required this.prefs,
     this.details,
     this.open,
+    this.detailsWrapper,
   });
 
   final Widget card;
@@ -269,9 +405,15 @@ class ModernExpandingCard extends StatelessWidget {
   /// when this is set the details fade in instead of the size animating.
   final double? open;
 
+  /// Put around the details, for a row that fades them on its own.
+  final Widget Function(Widget details)? detailsWrapper;
+
   @override
   Widget build(BuildContext context) {
-    final details = this.details;
+    final plain = this.details;
+    final details = plain == null
+        ? null
+        : detailsWrapper?.call(plain) ?? plain;
     final open = this.open;
     final detailsOpacity = open == null ? 1.0 : modernDetailsOpacity(open);
     final column = Column(

@@ -166,6 +166,9 @@ class MediaCard extends StatefulWidget {
   /// The title still labels a card that has no artwork.
   final bool titleInArtwork;
 
+  /// Put around the label, for a row that fades it on its own.
+  final Widget Function(Widget label)? labelWrapper;
+
   /// Gives the label the classic home rows' larger type and spacing.
   final bool classicHomeLabel;
 
@@ -247,6 +250,7 @@ class MediaCard extends StatefulWidget {
     this.isBanner = false,
     this.showLabel = true,
     this.titleInArtwork = false,
+    this.labelWrapper,
     this.classicHomeLabel = false,
     this.focusGrowsDown = false,
     this.animeMarkerItemId,
@@ -491,6 +495,58 @@ class _MediaCardState extends State<MediaCard> with FocusStateMixin {
             final cardWidth = cardConstraints.maxWidth.isFinite
                 ? cardConstraints.maxWidth
                 : (widget.width.isFinite ? widget.width : 150.0);
+            final labels = <Widget>[
+              if (widget.titleInArtwork)
+                SizedBox(height: labelGap)
+              else if (widget.title != null) ...[
+                SizedBox(height: labelGap),
+                SizedBox(
+                  height: titleLineHeight,
+                  width: cardWidth,
+                  child: showMarquee
+                      ? MarqueeText(
+                          text: widget.title!,
+                          style: titleStyle,
+                        )
+                      : BidiText(
+                          widget.title!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: titleStyle,
+                        ),
+                ),
+              ],
+              if (widget.subtitleWidget != null) ...[
+                SizedBox(height: widget.title != null ? 2 : 6),
+                widget.subtitleWidget!,
+              ] else if (widget.subtitle != null &&
+                  widget.subtitle!.isNotEmpty)
+                SizedBox(
+                  height: subtitleLineHeight,
+                  width: cardWidth,
+                  child: showMarquee
+                      ? MarqueeText(
+                          text: widget.subtitle!,
+                          style: subtitleStyle,
+                        )
+                      : BidiText(
+                          widget.subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subtitleStyle,
+                        ),
+                ),
+              if (widget.description != null)
+                SizedBox(
+                  width: cardWidth,
+                  child: BidiText(
+                    widget.description!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: subtitleStyle,
+                  ),
+                ),
+            ];
             final card = Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -552,58 +608,17 @@ class _MediaCardState extends State<MediaCard> with FocusStateMixin {
                     SizedBox(height: widget.title != null ? 2 : 6),
                     widget.subtitleWidget!,
                   ],
-                ] else if (widget.showLabel) ...[
-                  if (widget.titleInArtwork)
-                    SizedBox(height: labelGap)
-                  else if (widget.title != null) ...[
-                    SizedBox(height: labelGap),
-                    SizedBox(
-                      height: titleLineHeight,
-                      width: cardWidth,
-                      child: showMarquee
-                          ? MarqueeText(
-                              text: widget.title!,
-                              style: titleStyle,
-                            )
-                          : BidiText(
-                              widget.title!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: titleStyle,
-                            ),
-                    ),
-                  ],
-                  if (widget.subtitleWidget != null) ...[
-                    SizedBox(height: widget.title != null ? 2 : 6),
-                    widget.subtitleWidget!,
-                  ] else if (widget.subtitle != null &&
-                      widget.subtitle!.isNotEmpty)
-                    SizedBox(
-                      height: subtitleLineHeight,
-                      width: cardWidth,
-                      child: showMarquee
-                          ? MarqueeText(
-                              text: widget.subtitle!,
-                              style: subtitleStyle,
-                            )
-                          : BidiText(
-                              widget.subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: subtitleStyle,
-                            ),
-                    ),
-                  if (widget.description != null)
-                    SizedBox(
-                      width: cardWidth,
-                      child: BidiText(
-                        widget.description!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: subtitleStyle,
+                ] else if (widget.showLabel)
+                  if (widget.labelWrapper case final wrap?)
+                    wrap(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: labels,
                       ),
-                    ),
-                ],
+                    )
+                  else
+                    ...labels,
               ],
             );
             if (!widget.focusGrowsDown) return card;

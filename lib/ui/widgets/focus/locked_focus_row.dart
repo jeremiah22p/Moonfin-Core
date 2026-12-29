@@ -141,7 +141,12 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     widget.glide?.reset(_focusedIndex);
     _syncItemKeys();
     _focusNode.addListener(_onRowFocusChange);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _arriving = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _arriving = false;
+      // A frame shows a card before the row has focus, so the row has to be
+      // on that card from the start.
+      if (mounted && (widget.glide?.framed ?? false)) _runGlide();
+    });
   }
 
   @override
@@ -160,7 +165,10 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     if (widget.items.length != oldWidget.items.length) {
       final clamped =
           _focusedIndex.clamp(0, widget.items.isEmpty ? 0 : widget.items.length - 1);
-      if (clamped != _focusedIndex) widget.glide?.jumpTo(clamped);
+      if (clamped != _focusedIndex) {
+        widget.glide?.jumpTo(clamped);
+        if (widget.glide?.framed ?? false) _runGlide();
+      }
       _focusedIndex = clamped;
     }
     if (widget.glide != oldWidget.glide) {
@@ -249,6 +257,7 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     final idx = HubFocusMemory.getForHub(widget.hubKey, widget.items.length);
     widget.glide?.jumpTo(idx);
     _focusedIndex = idx;
+    if (widget.glide?.framed ?? false) _runGlide();
     scrollListToOffset(
       _scrollController,
       _offsetOf(idx) + widget.leadingPadding,
@@ -344,6 +353,15 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
       offset += extentOf(i) + widget.itemSpacing;
     }
     return offset;
+  }
+
+  /// How wide a card is before it has built.
+  double _restingWidth(int index) {
+    final glide = widget.glide;
+    if (glide != null && glide.framed) {
+      return widget.itemExtent + glide.growth * glide.openness(index);
+    }
+    return widget.itemExtentOf?.call(index) ?? widget.itemExtent;
   }
 
   void _runGlide() {
@@ -536,7 +554,7 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
               focusedIndex: _focusedIndexNotifier,
               rowHasFocus: _hasRowFocusNotifier,
               stagger: _arriving,
-              width: widget.itemExtentOf?.call(index) ?? widget.itemExtent,
+              width: _restingWidth(index),
               builder: widget.itemBuilder,
             ),
           ),

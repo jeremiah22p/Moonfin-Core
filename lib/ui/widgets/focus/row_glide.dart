@@ -10,7 +10,9 @@ import '../../../preference/user_preferences.dart';
 /// a move keeps its speed instead of starting over. Holding a direction folds
 /// the row back to plain cards until the key comes up.
 class RowGlide extends ChangeNotifier {
-  RowGlide(this._prefs, {this.soft = false});
+  RowGlide(this._prefs, {this.soft = false, this.framed = false}) {
+    if (framed) _open.value = 1;
+  }
 
   final UserPreferences _prefs;
 
@@ -18,12 +20,18 @@ class RowGlide extends ChangeNotifier {
   /// it, for a TV seen from across the room.
   final bool soft;
 
+  /// Holds a frame the size of a grown card at the row's leading edge, which
+  /// never folds. A move changes the card in it and slides the others past
+  /// behind it, so the row travels in a straight line.
+  final bool framed;
+
   /// How much wider a fully grown card is than the others.
   double growth = 0;
 
   final _position = _Spring();
   final _open = _Spring();
   final _gap = _Spring();
+  final _lit = _Spring();
   int _target = 0;
 
   /// What the position heads for: the target itself, or on a [soft] glide a
@@ -36,6 +44,18 @@ class RowGlide extends ChangeNotifier {
   /// either side of the focus position are ever above 0.
   double openness(int index) =>
       _open.value * math.max(0.0, 1 - (index - _position.value).abs());
+
+  /// How many cards [index] is past the focus position. 0 is in the frame.
+  double distanceTo(int index) => index - _position.value;
+
+  /// How much of the text under the card at [index] shows. One card's is gone
+  /// before the next one's comes in, and a row without focus shows none.
+  double textOpacity(int index) {
+    final t = (openness(index) * 2 - 1).clamp(0.0, 1.0);
+    return _lit.value * t * t * (3 - 2 * t);
+  }
+
+  bool get active => _active;
 
   /// Whether the row has focus. Its card only grows while it does.
   set active(bool value) => _active = value;
@@ -60,6 +80,9 @@ class RowGlide extends ChangeNotifier {
     _active = false;
     _held = false;
     _open
+      ..value = framed ? 1 : 0
+      ..velocity = 0;
+    _lit
       ..value = 0
       ..velocity = 0;
     _gap
@@ -68,8 +91,9 @@ class RowGlide extends ChangeNotifier {
   }
 
   /// Takes over from a scroll the row got some other way, such as the mouse
-  /// wheel, and eases it out rather than jumping.
+  /// wheel, and eases it out rather than jumping. A frame stays put instead.
   void catchUp(double gap) {
+    if (framed) return;
     _gap
       ..value = gap
       ..velocity = 0;
@@ -79,6 +103,7 @@ class RowGlide extends ChangeNotifier {
   /// edge. Cards before the focused one are never grown, so they all sit one
   /// [stride] apart.
   double scrollOffset({required double leading, required double stride}) {
+    if (framed) return leading + _position.value * stride;
     final index = _position.value.floor();
     final fraction = _position.value - index;
     return leading +
@@ -102,7 +127,8 @@ class RowGlide extends ChangeNotifier {
         (soft ? 6.3 : 4.74) *
         Duration.microsecondsPerSecond /
         settle.inMicroseconds;
-    final openTarget = _active && !_held ? 1.0 : 0.0;
+    final openTarget = framed || (_active && !_held) ? 1.0 : 0.0;
+    final litTarget = framed && _active ? 1.0 : 0.0;
     final aimLeft = soft ? (_target - _aim) * math.exp(-stiffness * dt) : 0.0;
     _aim = aimLeft.abs() < 1e-3 ? _target.toDouble() : _target - aimLeft;
     _position.step(_aim, stiffness, dt);
@@ -112,9 +138,11 @@ class RowGlide extends ChangeNotifier {
       dt,
     );
     _gap.step(0, stiffness, dt);
+    _lit.step(litTarget, stiffness, dt);
     notifyListeners();
     return !_position.isAt(_target.toDouble()) ||
         !_open.isAt(openTarget) ||
+        !_lit.isAt(litTarget) ||
         !_gap.isAt(0);
   }
 }
