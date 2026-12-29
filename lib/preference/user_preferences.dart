@@ -2546,14 +2546,16 @@ class UserPreferences extends ChangeNotifier {
   /// synced.
   static final themeScreenLayouts = Preference(
     key: 'pref_theme_screen_layouts',
-    defaultValue: false,
+    // This copy is made for its theme, so its layouts start out on.
+    defaultValue: true,
   );
 
   /// Whether a theme's media bar tree draws on this device. Taking a theme's
   /// layout turns it on, and it's never synced.
   static final themeMediaBarLayout = Preference(
     key: 'pref_theme_media_bar_layout',
-    defaultValue: false,
+    // This copy is made for its theme, so its layouts start out on.
+    defaultValue: true,
   );
 
   static final showClock = Preference(
