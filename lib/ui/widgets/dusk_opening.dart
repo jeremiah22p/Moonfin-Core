@@ -44,6 +44,11 @@ class DuskOpening extends StatefulWidget {
   static final ValueNotifier<bool> _homeReady = ValueNotifier(false);
   static final ValueNotifier<bool> _dismissed = ValueNotifier(false);
 
+  /// Whether the opening hides the app right now. Home's trailers wait for it,
+  /// so nothing is heard before it can be seen. False as soon as the light
+  /// starts to clear.
+  static final ValueNotifier<bool> covering = ValueNotifier(false);
+
   /// Whether this launch still has its opening to show.
   static bool get isShowing => !_finished && !kIsWeb && !PreviewMode.active;
 
@@ -83,6 +88,7 @@ class _DuskOpeningState extends State<DuskOpening>
     if (DuskOpening.isShowing) {
       DuskOpening._dismissed.addListener(_finish);
       FocusManager.instance.addEarlyKeyEventHandler(_onKey);
+      DuskOpening.covering.value = true;
       _ticker.start();
     }
   }
@@ -99,6 +105,7 @@ class _DuskOpeningState extends State<DuskOpening>
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _ticker.dispose();
     _moment.dispose();
+    DuskOpening.covering.value = false;
     super.dispose();
   }
 
@@ -134,10 +141,13 @@ class _DuskOpeningState extends State<DuskOpening>
         }
         _zoomAt = _time;
       }
-    } else if (_time - _zoomAt! >=
-        DuskOpeningTimeline.zoom + DuskOpeningTimeline.reveal) {
-      _finish();
-      return;
+    } else {
+      final flown = _time - _zoomAt!;
+      if (flown >= DuskOpeningTimeline.zoom) DuskOpening.covering.value = false;
+      if (flown >= DuskOpeningTimeline.zoom + DuskOpeningTimeline.reveal) {
+        _finish();
+        return;
+      }
     }
     _moment.value = _Moment(
       _still ? DuskOpeningTimeline.intro : _time,
@@ -157,6 +167,7 @@ class _DuskOpeningState extends State<DuskOpening>
   void _finish() {
     if (DuskOpening._finished) return;
     DuskOpening._finished = true;
+    DuskOpening.covering.value = false;
     _ticker.stop();
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     if (mounted) setState(() {});

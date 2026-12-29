@@ -53,6 +53,7 @@ import '../../playback/silo_plugin_for.dart';
 import 'fullscreen_backdrop_switcher.dart';
 import 'navigation_layout.dart';
 import 'clip_fade.dart';
+import 'dusk_opening.dart';
 import 'mediabar/bookshelf_layout.dart';
 import 'mediabar/aya_media_bar.dart';
 import 'mediabar/banner_media_bar.dart';
@@ -402,6 +403,7 @@ class _MediaBarState extends State<MediaBar>
     widget.viewModel.addListener(_onStateChanged);
     widget.prefs.addListener(_onPrefsChanged);
     _screensaverController.visible.addListener(_onScreensaverVisibleChanged);
+    DuskOpening.covering.addListener(_onOpeningChanged);
     WidgetsBinding.instance.addObserver(this);
     _audioArbiter.register(this);
     // The slides are often in before the bar mounts, as when the home list
@@ -429,6 +431,14 @@ class _MediaBarState extends State<MediaBar>
     if (_screensaverController.visible.value) {
       _cancelTrailerPreview();
     }
+  }
+
+  /// The first trailer and the slides' timer wait for the opening to clear.
+  void _onOpeningChanged() {
+    if (!mounted || DuskOpening.covering.value) return;
+    if (widget.viewModel.items.isEmpty) return;
+    _startAutoAdvance();
+    _scheduleTrailerForCurrentSlide();
   }
 
   @override
@@ -479,6 +489,7 @@ class _MediaBarState extends State<MediaBar>
     widget.prefs.removeListener(_onPrefsChanged);
     widget.focusNode?.removeListener(_onBarFocusChanged);
     _screensaverController.visible.removeListener(_onScreensaverVisibleChanged);
+    DuskOpening.covering.removeListener(_onOpeningChanged);
     WidgetsBinding.instance.removeObserver(this);
     appRouter.routerDelegate.removeListener(_syncHomeRouteActive);
     PlayerRouteObserver.instance.isPlayerActive
@@ -521,6 +532,7 @@ class _MediaBarState extends State<MediaBar>
   /// clears _mainPlaybackActive and a trailer would start behind the player.
   bool _trailerShouldBeActive() {
     return mounted &&
+        !DuskOpening.covering.value &&
         !widget.externallyPaused &&
         !widget.trailerPaused &&
         !PlayerRouteObserver.instance.isPlayerActive.value &&
@@ -1030,6 +1042,9 @@ class _MediaBarState extends State<MediaBar>
     }
     // A held bar asks again when it's let go, so nothing is claimed for now.
     if (!_isHomeRouteActive || widget.trailerPaused || widget.externallyPaused) {
+      return;
+    }
+    if (DuskOpening.covering.value) {
       return;
     }
     if (_mainPlaybackActive) {

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import '../../util/platform_detection.dart';
+import 'menu_pages.dart';
 
 extension NavigationX on BuildContext {
   void popOrHome() {
@@ -26,6 +27,7 @@ extension NavigationX on BuildContext {
       return;
     }
     router.push(route);
+    if (PlatformDetection.isTV) MenuPages.remember(router, route);
   }
 }
 

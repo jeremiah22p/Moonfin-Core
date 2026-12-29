@@ -47,6 +47,7 @@ import 'ui/navigation/deferred_route_pop.dart';
 import 'ui/navigation/deep_link_navigator.dart';
 import 'ui/navigation/destinations.dart';
 import 'ui/navigation/home_refresh_bus.dart';
+import 'ui/navigation/menu_pages.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/theme/app_theme_controller.dart';
 import 'ui/widgets/app_update_banner.dart';
@@ -780,6 +781,14 @@ class _GlobalShortcutScopeState extends State<_GlobalShortcutScope>
     final popup =
         press.isKey ? openPopupFor(focus: focus, root: navigatorState) : null;
     final editingText = press.isKey && _isEditingText();
+    // On a TV Back climbs the way the menu is laid out rather than through
+    // whatever was open before: a page from the menu goes Home, and Home
+    // leaves the app, however many shows are stacked under either.
+    final fromMenu =
+        PlatformDetection.isTV &&
+        !press.fromRemote &&
+        MenuPages.isOnTop(appRouter);
+    final homeOnTop = PlatformDetection.isTV && _isHomeRoute();
     return BackState(
       isTV: PlatformDetection.isTV,
       screensaverVisible: _screensaverController.visible.value,
@@ -800,8 +809,8 @@ class _GlobalShortcutScopeState extends State<_GlobalShortcutScope>
           _hasPagelessRouteOnTop(navigatorState),
       popupOpen: popup != null,
       focusInsidePopup: popup != null && focusIsInside(focus, popup.route),
-      canPop: appRouter.canPop(),
-      stackless: _isStacklessPage(),
+      canPop: appRouter.canPop() && !fromMenu && !homeOnTop,
+      stackless: fromMenu || _isStacklessPage(),
       exitDialogShowing: _exitDialogShowing,
     );
   }
