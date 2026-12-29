@@ -96,7 +96,7 @@ class _LibraryRowsPageState extends State<LibraryRowsPage> {
   );
 }
 
-/// My Dusk on a TV, laid out like Home: what's being watched, then My List.
+/// Night Shelf on a TV, laid out like Home: what's being watched, then My List.
 /// Favorites everywhere else.
 class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
@@ -126,7 +126,7 @@ class RowsPage extends StatefulWidget {
   final String route;
   final List<RowsPageQuery> queries;
 
-  /// The library the page holds, or null for My Dusk.
+  /// The library the page holds, or null for Night Shelf.
   final String? libraryId;
 
   @override
@@ -149,7 +149,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
     resumeAll: widget.libraryId == null,
   );
 
-  /// A library has Home's banner. My Dusk goes straight to its rows.
+  /// A library has Home's banner. Night Shelf goes straight to its rows.
   late final MediaBarViewModel? _mediaBar = switch (widget.libraryId) {
     final libraryId? => MediaBarViewModel(
       PageMediaBarRepository(widget.client, _prefs, parentId: libraryId),

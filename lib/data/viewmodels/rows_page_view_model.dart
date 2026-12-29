@@ -72,7 +72,7 @@ class RowsPageQuery {
     ),
   ];
 
-  /// The rows of My Dusk, after Currently Watching.
+  /// The rows of Night Shelf, after Currently Watching.
   static List<RowsPageQuery> mine() => const [
     RowsPageQuery(
       id: 'page_my_list',

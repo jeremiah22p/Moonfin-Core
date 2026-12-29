@@ -11,7 +11,7 @@ void main() {
     expect(rows.last.pages, isTrue);
   });
 
-  test('My Dusk has one list with everything saved to it', () {
+  test('Night Shelf has one list with everything saved to it', () {
     final list = RowsPageQuery.mine().single;
     expect(list.title, DuskLabels.list);
     expect(list.favorites && list.pages, isTrue);

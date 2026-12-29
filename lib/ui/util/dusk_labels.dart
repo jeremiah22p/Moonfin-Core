@@ -4,7 +4,7 @@ import '../widgets/modern_row.dart' show usesTvRows;
 /// everywhere.
 abstract final class DuskLabels {
   /// The page with what's being watched and My List.
-  static const mine = 'My Dusk';
+  static const mine = 'Night Shelf';
   static const categories = 'Categories';
 
   /// The row of what's started and up next.

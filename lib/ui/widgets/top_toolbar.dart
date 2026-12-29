@@ -1802,7 +1802,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                     label: l10n.serverMessages,
                   ),
                 ),
-              // Centered tabs end with My Dusk. Settings is in the profile menu.
+              // Centered tabs end with Night Shelf. Settings is in the profile menu.
               if (showFavorites && _centersTabs) ...favoritesTab(98.5),
               if (style == TopNavbarStyle.classic)
                 _buildSettingsButton(
