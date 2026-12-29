@@ -2297,7 +2297,12 @@ class HomeRowListState extends State<HomeRowList>
     if ((await client.itemsApi.getLocalTrailers(ownerId)).isNotEmpty) {
       return _trailerVideoIds[ownerId] = null;
     }
-    final remote = (await client.itemsApi.getItem(ownerId))['RemoteTrailers'];
+    final details = await client.itemsApi.getItem(ownerId);
+    final picked = (details['ProviderIds'] as Map?)?[pickedTrailerKey];
+    if (picked is String && picked.isNotEmpty) {
+      return _trailerVideoIds[ownerId] = picked;
+    }
+    final remote = details['RemoteTrailers'];
     String? videoId;
     if (remote is List) {
       for (final trailer in remote.whereType<Map>()) {

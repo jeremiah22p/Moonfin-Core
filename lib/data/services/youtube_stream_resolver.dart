@@ -5,6 +5,10 @@ import 'package:media_kit/media_kit.dart';
 
 import 'log_service.dart';
 
+/// The provider id that holds the YouTube video picked by hand as a title's
+/// trailer. Jellyfin has no way to edit a title's trailer links.
+const pickedTrailerKey = 'JellyJermTrailer';
+
 class YouTubeStream {
   final String url;
 

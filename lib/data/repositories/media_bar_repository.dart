@@ -23,6 +23,7 @@ import '../models/media_bar_state.dart';
 import '../services/custom_external_lists_service.dart';
 import '../services/library_scope_service.dart';
 import '../services/plugin_sync_service.dart';
+import '../services/youtube_stream_resolver.dart';
 import '../utils/blocked_ratings.dart';
 import '../utils/bounded_concurrency.dart';
 import '../utils/latest_media_row_normalizer.dart';
@@ -1441,9 +1442,13 @@ class MediaBarRepository {
       tmdbId: (providerIds?['Tmdb'] ?? providerIds?['tmdb'])?.toString(),
       imdbId: (providerIds?['Imdb'] ?? providerIds?['imdb'])?.toString(),
       itemType: data['Type'] as String? ?? 'Movie',
-      remoteTrailers:
-          (data['RemoteTrailers'] as List?)?.cast<Map<String, dynamic>>() ??
-          const [],
+      remoteTrailers: [
+        // One picked by hand goes ahead of the ones the metadata lists.
+        if (providerIds?[pickedTrailerKey] case final String id
+            when id.isNotEmpty)
+          {'Url': 'https://www.youtube.com/watch?v=$id'},
+        ...?(data['RemoteTrailers'] as List?)?.cast<Map<String, dynamic>>(),
+      ],
       childCount: (data['ChildCount'] as num?)?.toInt(),
       isFavorite: (data['UserData'] as Map?)?['IsFavorite'] == true,
       dateAdded: _dateAddedOf(data),
