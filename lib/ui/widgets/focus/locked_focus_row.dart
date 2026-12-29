@@ -492,6 +492,26 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     return KeyEventResult.ignored;
   }
 
+  /// The row's padding, with enough empty space after the last card for it to
+  /// park at the leading edge too. Without it the row stops as soon as the
+  /// last card is on screen, and focus walks across the screen from there.
+  /// Only gliding rows get it: a hand scrolling the others would run into it.
+  EdgeInsetsGeometry _paddingFor(double viewport) {
+    if (widget.glide == null || !viewport.isFinite) return widget.padding;
+    final direction = Directionality.of(context);
+    final padding = widget.padding.resolve(direction);
+    final rtl = direction == TextDirection.rtl;
+    final leading = rtl ? padding.right : padding.left;
+    final trailing = rtl ? padding.left : padding.right;
+    // Sized for a card that hasn't grown, which needs the most room.
+    final needed =
+        viewport - widget.itemExtent + widget.leadingPadding - leading;
+    if (needed <= trailing) return padding;
+    return rtl
+        ? padding.copyWith(left: needed)
+        : padding.copyWith(right: needed);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Focus(
@@ -500,23 +520,25 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
       onKeyEvent: _onKeyEvent,
       child: SizedBox(
         height: widget.height,
-        child: ListView.separated(
-          controller: _scrollController,
-          scrollDirection: Axis.horizontal,
-          clipBehavior: widget.clipBehavior,
-          padding: widget.padding,
-          itemCount: widget.items.length,
-          findItemIndexCallback: _itemIndexForKey,
-          separatorBuilder: (_, _) => SizedBox(width: widget.itemSpacing),
-          itemBuilder: (context, index) => _RowItem<T>(
-            key: _itemKeys[index],
-            index: index,
-            item: widget.items[index],
-            focusedIndex: _focusedIndexNotifier,
-            rowHasFocus: _hasRowFocusNotifier,
-            stagger: _arriving,
-            width: widget.itemExtentOf?.call(index) ?? widget.itemExtent,
-            builder: widget.itemBuilder,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ListView.separated(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            clipBehavior: widget.clipBehavior,
+            padding: _paddingFor(constraints.maxWidth),
+            itemCount: widget.items.length,
+            findItemIndexCallback: _itemIndexForKey,
+            separatorBuilder: (_, _) => SizedBox(width: widget.itemSpacing),
+            itemBuilder: (context, index) => _RowItem<T>(
+              key: _itemKeys[index],
+              index: index,
+              item: widget.items[index],
+              focusedIndex: _focusedIndexNotifier,
+              rowHasFocus: _hasRowFocusNotifier,
+              stagger: _arriving,
+              width: widget.itemExtentOf?.call(index) ?? widget.itemExtent,
+              builder: widget.itemBuilder,
+            ),
           ),
         ),
       ),

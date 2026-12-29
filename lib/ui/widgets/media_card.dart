@@ -162,6 +162,10 @@ class MediaCard extends StatefulWidget {
   /// labels a card that has no artwork.
   final bool showLabel;
 
+  /// Leaves the title out of the label because the artwork already carries it.
+  /// The title still labels a card that has no artwork.
+  final bool titleInArtwork;
+
   /// Gives the label the classic home rows' larger type and spacing.
   final bool classicHomeLabel;
 
@@ -242,6 +246,7 @@ class MediaCard extends StatefulWidget {
     this.fitImage = false,
     this.isBanner = false,
     this.showLabel = true,
+    this.titleInArtwork = false,
     this.classicHomeLabel = false,
     this.focusGrowsDown = false,
     this.animeMarkerItemId,
@@ -548,7 +553,9 @@ class _MediaCardState extends State<MediaCard> with FocusStateMixin {
                     widget.subtitleWidget!,
                   ],
                 ] else if (widget.showLabel) ...[
-                  if (widget.title != null) ...[
+                  if (widget.titleInArtwork)
+                    SizedBox(height: labelGap)
+                  else if (widget.title != null) ...[
                     SizedBox(height: labelGap),
                     SizedBox(
                       height: titleLineHeight,

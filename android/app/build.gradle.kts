@@ -10,7 +10,7 @@ plugins {
     // it there is safe because the initializeApp call is try/caught, so a test
     // build just runs without push.
     id("com.google.gms.google-services")
-        .apply(System.getenv("MOONFIN_TEST_ID_SUFFIX").isNullOrEmpty())
+        .apply(false) // this copy has its own id, so it runs without push
     // END: FlutterFire Configuration
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -61,7 +61,7 @@ android {
         // saves (SRAM/EEPROM). Those are stored locally and are NOT backed up to
         // the server, so an uninstall can lose real game progress. A distinct id
         // installs alongside instead and touches nothing.
-        val testIdSuffix = System.getenv("MOONFIN_TEST_ID_SUFFIX").orEmpty()
+        val testIdSuffix = System.getenv("MOONFIN_TEST_ID_SUFFIX") ?: ".jellyjerm"
         val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         // Phones, tablets and TVs share this package, and the app picks the TV
         // UI and the renderer at runtime.
@@ -72,7 +72,7 @@ android {
             versionName = flutter.versionName
             ndk { abiFilters += abis }
             manifestPlaceholders["appName"] =
-                if (testIdSuffix.isEmpty()) baseAppName else "$baseAppName Test"
+                if (testIdSuffix.isEmpty()) baseAppName else "JellyJerm"
         }
         create("mobile-beta") {
             dimension = "device"

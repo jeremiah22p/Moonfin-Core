@@ -6781,6 +6781,8 @@ class HomeRowListState extends State<HomeRowList>
                               ? null
                               : cardTitle),
                     showLabel: !isWatchingNow && !isCarousel,
+                    // A Thumb picture has the title drawn on it.
+                    titleInArtwork: glide != null && _hasTitleArtwork(item),
                     imageOverlays: isWatchingNow
                         ? _buildWatchingNowOverlays(item, l10n)
                         : (isSeerrGenreCard
@@ -6950,6 +6952,7 @@ class HomeRowListState extends State<HomeRowList>
                                   leadingInset: _kHomeRowLabelInset,
                                   trailingInset: _kHomeRowTrailingInset,
                                   hovered: hovered,
+                                  pinned: glide != null,
                                 ),
                                 isAudioRow: row.isAudio,
                               ),
@@ -7003,6 +7006,11 @@ class HomeRowListState extends State<HomeRowList>
       ),
     );
   }
+
+  /// Whether a widened card shows a Thumb, its own or its show's.
+  bool _hasTitleArtwork(AggregatedItem item) =>
+      tagForType(item, 'Thumb') != null ||
+      item.rawData['ParentThumbImageTag'] is String;
 
   Widget _buildV2ExtendedSection(
     AggregatedItem item,

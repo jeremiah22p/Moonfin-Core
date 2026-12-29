@@ -170,4 +170,16 @@ void main() {
     await pumpRow(tester, focus: false, newNode: false);
     expect(card(tester, 0).width, 40);
   });
+
+  testWidgets('the last card parks at the start too, with space after it', (
+    tester,
+  ) async {
+    await pumpRow(tester);
+    for (var i = 0; i < 29; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    }
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.byKey(const ValueKey('card-29'))).dx, 0);
+  });
 }

@@ -35,6 +35,7 @@ double modernMetadataBudget(UserPreferences prefs, RatingSettings ratings) {
 /// scroll that far, so they get less room. A [hovered] card stays where it
 /// is. Off TV it's never wider than twice the card, so lines stay readable on
 /// a wide window. A TV canvas is narrow enough to keep the whole row.
+/// In a [pinned] row every card reaches the leading edge, the last ones too.
 double modernDetailsWidth({
   required ScrollController controller,
   required int index,
@@ -46,6 +47,7 @@ double modernDetailsWidth({
   required double leadingInset,
   required double trailingInset,
   bool hovered = false,
+  bool pinned = false,
 }) {
   final cap = PlatformDetection.isTV
       ? maxWidth
@@ -62,7 +64,9 @@ double modernDetailsWidth({
       trailingInset;
   final maxOffset = (contentWidth - viewport).clamp(0.0, double.infinity);
   final cardStart = leadingInset + index * stride;
-  final offset = hovered ? controller.offset : cardStart.clamp(0.0, maxOffset);
+  final offset = hovered
+      ? controller.offset
+      : (pinned ? cardStart : cardStart.clamp(0.0, maxOffset));
   return (viewport - (cardStart - offset) - trailingInset).clamp(0.0, cap);
 }
 
