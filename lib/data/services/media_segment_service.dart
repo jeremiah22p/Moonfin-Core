@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:server_core/server_core.dart';
 
+import '../models/aggregated_item.dart';
 import '../models/media_segment.dart';
+import '../utils/chapter_segments.dart';
 import '../utils/media_segment_actions.dart';
 import '../../preference/preference_constants.dart';
 import '../../preference/user_preferences.dart';
@@ -38,13 +40,31 @@ class MediaSegmentService {
     _segments = [];
     _activeSegment = null;
     _autoSkipped.clear();
-    if (!isSupported) return;
 
+    if (isSupported) {
+      try {
+        final raw = await _client.itemsApi.getMediaSegments(itemId);
+        _segments = raw.map((e) => MediaSegment.fromJson(e)).toList();
+      } catch (_) {
+        _segments = [];
+      }
+    }
+    if (_segments.isEmpty) _segments = await _fromChapters(itemId);
+  }
+
+  /// What the chapter names give away, for a server with no markers of its
+  /// own.
+  Future<List<MediaSegment>> _fromChapters(String itemId) async {
     try {
-      final raw = await _client.itemsApi.getMediaSegments(itemId);
-      _segments = raw.map((e) => MediaSegment.fromJson(e)).toList();
+      final data = await _client.itemsApi.getItem(itemId);
+      final ticks = (data['RunTimeTicks'] as num?)?.toInt() ?? 0;
+      return segmentsFromChapters(
+        itemId,
+        AggregatedItem.chaptersFrom(data['Chapters']),
+        Duration(microseconds: ticks ~/ 10),
+      );
     } catch (_) {
-      _segments = [];
+      return const [];
     }
   }
 

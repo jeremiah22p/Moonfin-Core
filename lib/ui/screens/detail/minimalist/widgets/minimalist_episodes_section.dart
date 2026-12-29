@@ -32,10 +32,25 @@ import 'minimalist_rail_insets.dart';
 /// The gap between the season tabs and the rail under them.
 const double _kTabsToRail = 18;
 
+/// How a page reaches the episodes of its [MinimalistEpisodesSection].
+class EpisodesRailHandle {
+  bool Function()? _focus;
+
+  /// Focuses the episode last left, and says whether there was one to focus.
+  bool focus() => _focus?.call() ?? false;
+}
+
 /// Season tabs over a rail of episodes, and nothing else.
 ///
 /// The flow is one way on purpose: a tab picks the season and the rail follows.
 class MinimalistEpisodesSection extends StatefulWidget {
+  /// Plays an episode picked from the rail, in place of opening its page.
+  final ValueChanged<AggregatedItem>? onPlay;
+
+  /// Lets the page around the section put focus on the episodes themselves
+  /// rather than on the season tabs over them.
+  final EpisodesRailHandle? railHandle;
+
   final ItemDetailViewModel viewModel;
   final UserPreferences prefs;
 
@@ -88,6 +103,8 @@ class MinimalistEpisodesSection extends StatefulWidget {
     this.onVerticalNavigation,
     this.onLeftEdge,
     this.onRightEdge,
+    this.onPlay,
+    this.railHandle,
   });
 
   @override
@@ -126,11 +143,28 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
   @override
   void initState() {
     super.initState();
+    widget.railHandle?._focus = _focusRail;
     _beginEpisodesLoad();
   }
 
   @override
+  void didUpdateWidget(covariant MinimalistEpisodesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    widget.railHandle?._focus = _focusRail;
+  }
+
+  bool _focusRail() {
+    final rail = _railKey.currentState;
+    if (!mounted || rail == null) return false;
+    rail.requestFocusFromMemory();
+    return true;
+  }
+
+  @override
   void dispose() {
+    if (widget.railHandle?._focus == _focusRail) {
+      widget.railHandle?._focus = null;
+    }
     _railController.dispose();
     _oneSeasonTabNode.dispose();
     super.dispose();
@@ -215,6 +249,10 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
   // From an episode the one picked takes its page, so Back leaves the run of
   // episodes in one press.
   void _openEpisode(BuildContext context, AggregatedItem episode) {
+    if (widget.onPlay case final play?) {
+      play(episode);
+      return;
+    }
     if (episode.id == _vm.item?.id) {
       playItemOnScreen(context);
       return;

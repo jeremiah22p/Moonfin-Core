@@ -440,11 +440,14 @@ class _NextUpOverlayState extends State<NextUpOverlay>
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: tvFocusMode
                                         ? (_playFocused
-                                              ? AppColorScheme.accent
+                                              ? Colors.white
                                               : AppColorScheme.surfaceVariant
                                                     .scaleAlpha(0.9))
                                         : AppColorScheme.accent,
-                                    foregroundColor: Colors.white,
+                                    foregroundColor:
+                                        tvFocusMode && _playFocused
+                                        ? Colors.black
+                                        : Colors.white,
                                     side: _playFocused
                                         ? ThemeRegistry
                                               .active
@@ -473,6 +476,10 @@ class _NextUpOverlayState extends State<NextUpOverlay>
                                                 progress:
                                                     1.0 -
                                                     _countdownController.value,
+                                                color:
+                                                    tvFocusMode && _playFocused
+                                                    ? Colors.black
+                                                    : Colors.white,
                                               ),
                                         )
                                       else
@@ -601,9 +608,10 @@ String episodeAirsText(
 }
 
 class _PlayButtonRing extends StatelessWidget {
-  const _PlayButtonRing({required this.progress});
+  const _PlayButtonRing({required this.progress, required this.color});
 
   final double progress;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -617,11 +625,11 @@ class _PlayButtonRing extends StatelessWidget {
             child: CircularProgressIndicator(
               value: progress.clamp(0.0, 1.0),
               strokeWidth: 2.5,
-              backgroundColor: Colors.white24,
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+              backgroundColor: color.withValues(alpha: 0.24),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
-          const Icon(Icons.play_arrow_rounded, size: 12, color: Colors.white),
+          Icon(Icons.play_arrow_rounded, size: 12, color: color),
         ],
       ),
     );

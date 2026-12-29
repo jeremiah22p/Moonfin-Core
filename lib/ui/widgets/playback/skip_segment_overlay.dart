@@ -14,6 +14,7 @@ import '../../../util/platform_detection.dart';
 import '../adaptive/adaptive_glass.dart';
 import '../anime_marker_badge.dart';
 import '../focus/focus_theme.dart';
+import '../modern_row.dart' show usesTvRows;
 
 class SkipSegmentOverlay extends StatefulWidget {
   final MediaSegment segment;
@@ -113,6 +114,51 @@ class _SkipSegmentOverlayState extends State<SkipSegmentOverlay> {
     _positionSubscription = null;
   }
 
+  /// One plain button in the corner on a TV, white while it has focus.
+  Widget _buildTvButton(AppLocalizations l10n) => Positioned(
+    right: 48,
+    bottom: widget.bottomInset,
+    child: Focus(
+      focusNode: widget.focusNode,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            (event.logicalKey == LogicalKeyboardKey.select ||
+                event.logicalKey == LogicalKeyboardKey.enter)) {
+          widget.onSkip();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Builder(
+        builder: (context) {
+          final focused = Focus.of(context).hasFocus;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            decoration: BoxDecoration(
+              color: focused
+                  ? Colors.white
+                  : Colors.black.withValues(alpha: 0.6),
+              borderRadius: AppRadius.circular(6),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: focused ? 1 : 0.4),
+              ),
+            ),
+            child: Text(
+              widget.actionLabel ??
+                  l10n.skipSegment(widget.segment.type.displayName),
+              style: TextStyle(
+                color: focused ? Colors.black : Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -126,6 +172,8 @@ class _SkipSegmentOverlayState extends State<SkipSegmentOverlay> {
         mediaSegmentCountdown == MediaSegmentCountdown.both;
     final showTimer = mediaSegmentCountdown == MediaSegmentCountdown.timer ||
         mediaSegmentCountdown == MediaSegmentCountdown.both;
+
+    if (usesTvRows) return _buildTvButton(l10n);
 
     final segmentDuration = widget.segment.duration;
     final elapsed = _currentPosition - widget.segment.start;

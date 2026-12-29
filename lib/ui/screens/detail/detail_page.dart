@@ -23,6 +23,7 @@ import '../../widgets/focus/context_action.dart';
 import '../../widgets/focus/context_menu_sheet.dart';
 import '../../widgets/horizontal_scroll_section.dart';
 import '../../widgets/logo_view.dart';
+import '../../widgets/modern_row.dart' show usesTvRows;
 import '../../widgets/navigation_layout.dart';
 import '../../widgets/seerr/seerr_image_urls.dart';
 import '../../widgets/detail_reviews.dart';
@@ -112,6 +113,7 @@ mixin DetailPage<T extends StatefulWidget> on State<T> {
   bool _navbarShown = true;
 
   final actionsKey = GlobalKey<DetailActionButtonsState>();
+  final episodesRailHandle = EpisodesRailHandle();
 
   // Every button in the row sends Up here. Where it should go depends on
   // which button it came from, which the row doesn't say, so the page keeps
@@ -630,6 +632,14 @@ mixin DetailPage<T extends StatefulWidget> on State<T> {
     maxHeight: maxHeight,
     details: true,
     episodesFocusNode: node,
+    railHandle: episodesRailHandle,
+    // On a TV picking an episode plays it. Its own page is in the card's menu.
+    onPlay: usesTvRows
+        ? (episode) => unawaited(
+            actionsKey.currentState?.playEpisode(context, episode) ??
+                Future<void>.value(),
+          )
+        : null,
     onVerticalNavigation: (isUp) {
       isUp ? moveUp(node) : moveDown(node);
       return true;

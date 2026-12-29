@@ -17,7 +17,7 @@ enum MediaSegmentType {
 
   String get displayName => switch (this) {
     intro => 'Intro',
-    outro => 'Outro',
+    outro => 'Credits',
     preview => 'Preview',
     recap => 'Recap',
     commercial => 'Commercial',

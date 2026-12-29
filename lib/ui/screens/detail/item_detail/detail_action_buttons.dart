@@ -2002,7 +2002,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
           icon: Icons.shuffle_rounded,
           onPressed: () => _shuffle(context, item),
         ),
-      if (item.type == 'Series' ||
+      if ((item.type == 'Series' && !usesTvRows) ||
           (isBoxSet
               ? !(boxSetAllWatched || boxSetAllUnwatched)
               : (hasProgress && !isPhoto)))
@@ -3890,6 +3890,15 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
     );
   }
 
+  /// Plays [episode] from its card on a show's page, from where it was left.
+  /// The card's copy lacks the streams the track choice needs, so the full
+  /// episode is read first.
+  Future<void> playEpisode(BuildContext context, AggregatedItem episode) async {
+    final full = await _ensureHydrated(episode);
+    if (!mounted || !context.mounted) return;
+    await playItem(context, full, resume: hasResumePosition(full));
+  }
+
   void shuffleItem(BuildContext context, AggregatedItem item) =>
       _shuffle(context, item);
 
@@ -4969,7 +4978,11 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
               final seriesId = item.seriesId;
               // Matches the list on screen, which for an inlined special is the
               // season being browsed rather than Specials.
-              final seasonId = viewModel.effectiveSeasonId ?? item.seasonId;
+              // An episode picked from another season queues its own.
+              final onScreen = item.id == viewModel.item?.id;
+              final seasonId = onScreen
+                  ? viewModel.effectiveSeasonId ?? item.seasonId
+                  : item.seasonId;
               if (seriesId != null && seriesId.isNotEmpty) {
                 try {
                   const episodeQueueFields = 'Overview,RunTimeTicks,UserData';

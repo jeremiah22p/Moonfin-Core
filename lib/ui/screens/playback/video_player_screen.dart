@@ -92,6 +92,7 @@ import '../../widgets/track_selector_dialog.dart';
 import '../../widgets/playback/player_loading_overlay.dart';
 import '../../widgets/playback/chapter_marker_track.dart';
 import '../../widgets/playback/skip_segment_overlay.dart';
+import '../../widgets/modern_row.dart' show usesTvRows;
 import '../../widgets/playback/next_up_overlay.dart';
 import '../../widgets/playback/still_watching_dialog.dart';
 import '../../widgets/playback/stream_info_dialog.dart';
@@ -2545,7 +2546,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         return;
       }
       if (isOutro) _markCurrentItemPlayedForOutroSkip();
-      if (replaceSkipOutroWithNextUp && isOutro && _shouldShowNextUpOverlay()) {
+      if (replaceSkipOutroWithNextUp &&
+          isOutro &&
+          outroRunsToEnd(result.skipTo, _state.duration) &&
+          _shouldShowNextUpOverlay()) {
         unawaited(_seekDirect(skipTo));
         _presentNextUpOverlay();
         return;
@@ -2568,7 +2572,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     if (result.shouldAsk && result.isNew && result.segment != null) {
       final isOutro = result.segment!.type == MediaSegmentType.outro;
-      if (replaceSkipOutroWithNextUp && isOutro && _shouldShowNextUpOverlay()) {
+      // Credits with a scene after them only offer to skip to it.
+      if (replaceSkipOutroWithNextUp &&
+          isOutro &&
+          outroRunsToEnd(result.skipTo, _state.duration) &&
+          _shouldShowNextUpOverlay()) {
         _presentNextUpOverlay();
         return;
       }
@@ -2861,7 +2869,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _skipSegment?.type == MediaSegmentType.outro ||
         _segmentService.activeSegment?.type == MediaSegmentType.outro;
     if (isOutro) _markCurrentItemPlayedForOutroSkip();
-    if (replaceSkipOutroWithNextUp && isOutro && _shouldShowNextUpOverlay()) {
+    if (replaceSkipOutroWithNextUp &&
+        isOutro &&
+        outroRunsToEnd(_skipTo, _state.duration) &&
+        _shouldShowNextUpOverlay()) {
       final skipTo = _skipTo;
       if (skipTo != null) {
         unawaited(_seekDirect(skipTo));
@@ -4627,8 +4638,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                               : null,
                           timeoutMs: _prefs.get(UserPreferences.nextUpTimeout),
                           onPlayNext: _handleNextUpPlay,
-                          // TV dismisses with Back, so its X exits the player.
-                          onDismiss: PlatformDetection.isTV
+                          // TV dismisses with Back, so its X exits the player,
+                          // unless the credits are still running.
+                          onDismiss:
+                              PlatformDetection.isTV &&
+                                  _state.duration - _state.position <=
+                                      const Duration(seconds: 2)
                               ? _handleNextUpCancel
                               : _handleNextUpDismiss,
                           onTimeout:
@@ -6164,6 +6179,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(),
       child: osdDockedTransport(
+        // A TV has Next Episode among its buttons, and Previous and Next here
+        // would step chapters.
+        skips: !usesTvRows,
         landscape: isLandscape,
         scale: _osdButtonScale,
         build: (button, size, extent) => switch (button) {
@@ -6181,6 +6199,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 _seekRelative(-_prefs.get(UserPreferences.skipBackLength)),
             size: size,
             extent: extent,
+            focusNode: usesTvRows ? _tvTransportFirstFocus : null,
             tooltip: _tooltipMessage(
               l10n.playerTooltipSeekBack,
               shortcut: 'Left',
@@ -6212,6 +6231,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 _seekRelative(_prefs.get(UserPreferences.skipForwardLength)),
             size: size,
             extent: extent,
+            focusNode: usesTvRows ? _tvTransportLastFocus : null,
             tooltip: _tooltipMessage(
               l10n.playerTooltipSeekForward,
               shortcut: 'Right',
@@ -6291,6 +6311,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     tooltip: button.tooltip,
     onPressed: button.onPressed,
     onRightBoundary: onRightBoundary,
+    icon: button.icon,
+    label: button.label,
     child: button.child,
   );
 
@@ -6406,6 +6428,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               size: secondaryIconSize,
               extent: secondaryExtent,
               tooltip: l10n.episodes,
+              label: l10n.episodes,
             ),
           if (showSubtitleButton && shows(OsdButton.subtitles))
             OsdButton.subtitles: _controlButton(
@@ -6419,6 +6442,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               size: secondaryIconSize,
               extent: secondaryExtent,
               tooltip: l10n.subtitles,
+              label: l10n.subtitles,
             ),
           if (shows(OsdButton.audio))
             OsdButton.audio: _controlButton(
@@ -6427,6 +6451,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               size: secondaryIconSize,
               extent: secondaryExtent,
               tooltip: l10n.audio,
+              label: l10n.audio,
             ),
           if (hasCast && shows(OsdButton.castAndCrew))
             OsdButton.castAndCrew: _controlButton(
@@ -6561,6 +6586,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             _prefs,
           ))
             ?byButton[button],
+          if (usesTvRows && _nextUpCandidate() != null)
+            _controlButton(
+              Icons.skip_next_rounded,
+              onPressed: _manager.nextInQueue,
+              size: secondaryIconSize,
+              extent: secondaryExtent,
+              label: 'Next Episode',
+            ),
         ]);
 
         final orderedSecondaryButtons = PlatformDetection.isTV
@@ -6573,11 +6606,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               )
             : secondaryButtons;
 
-        final layoutBuilder = osdButtonRow(
-          buttons: orderedSecondaryButtons,
-          extent: secondaryExtent,
-          landscape: isLandscape,
-        );
+        final layoutBuilder = usesTvRows
+            ? SizedBox(
+                height: secondaryExtent,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final button in orderedSecondaryButtons)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: button,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : osdButtonRow(
+                buttons: orderedSecondaryButtons,
+                extent: secondaryExtent,
+                landscape: isLandscape,
+              );
 
         if (PlatformDetection.isTV) {
           return Focus(
@@ -7741,12 +7794,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     FocusNode? focusNode,
     Color iconColor = Colors.white,
     VoidCallback? onRightBoundary,
+    String? label,
   }) {
     if (PlatformDetection.isTV) {
+      final labelled = usesTvRows && label != null;
       return _TvFocusButton(
         focusNode: focusNode,
         extent: extent,
-        tooltip: tooltip,
+        // The name is on the button already.
+        tooltip: labelled ? null : tooltip,
+        icon: labelled ? icon : null,
+        label: labelled ? label : null,
         onPressed: () => _handleControlButtonPress(onPressed),
         onRightBoundary: onRightBoundary,
         child: AdaptiveIcon(icon, color: iconColor, size: size),
@@ -9033,7 +9091,14 @@ class _TvFocusButton extends StatefulWidget {
     this.tooltip,
     this.onPressed,
     this.onRightBoundary,
+    this.icon,
+    this.label,
   });
+
+  /// With a [label] the button is a pill with [icon] and the name in it, in
+  /// place of [child].
+  final IconData? icon;
+  final String? label;
 
   final FocusNode? focusNode;
   final double extent;
@@ -9047,6 +9112,39 @@ class _TvFocusButton extends StatefulWidget {
 }
 
 class _TvFocusButtonState extends State<_TvFocusButton> {
+  Widget _buildLabelled(String label) {
+    final color = _focused ? Colors.black : Colors.white;
+    return Center(
+      widthFactor: 1,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: widget.extent * 0.72,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: _focused ? Colors.white : Colors.transparent,
+          borderRadius: AppRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.icon case final icon?) ...[
+              Icon(icon, color: color, size: widget.extent * 0.4),
+              const SizedBox(width: 8),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: AppTypography.fontSizeMd,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   late FocusNode _effectiveNode;
   bool _ownsNode = false;
   bool _focused = false;
@@ -9141,7 +9239,9 @@ class _TvFocusButtonState extends State<_TvFocusButton> {
         }
         return KeyEventResult.ignored;
       },
-      child: AnimatedContainer(
+      child: widget.label != null
+          ? _buildLabelled(widget.label!)
+          : AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         width: widget.extent,
         height: widget.extent,

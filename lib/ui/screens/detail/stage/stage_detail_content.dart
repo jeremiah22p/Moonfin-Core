@@ -14,6 +14,7 @@ import '../../../layout_tree/layout_tree_view.dart';
 import '../../../widgets/bidi_text.dart';
 import '../../../widgets/bottom_nav/bottom_navbar.dart';
 import '../../../widgets/live_tv/incomplete_recording.dart';
+import '../../../widgets/modern_row.dart' show usesTvRows;
 import '../../../widgets/navigation_layout.dart';
 import '../../../widgets/quick_return_wrapper.dart';
 import '../../../widgets/rating_display.dart';
@@ -521,11 +522,20 @@ class _StageDetailContentState extends StagePageState<StageDetailContent> {
     if (b > 0) return goTo(beside[b - 1]);
     if (b == 0) return _landscape && navbarIsTop ? toNavbar() : _toActions();
     final r = _below.indexOf(node);
-    if (r > 0) return goTo(_below[r - 1]);
-    if (r == 0) {
-      if (beside.isNotEmpty) return goTo(beside.last);
-      _toActions();
-    }
+    final above = r > 0
+        ? _below[r - 1]
+        : r == 0
+        ? beside.lastOrNull
+        : null;
+    if (above != null) return _enterFromBelow(above);
+    if (r == 0) _toActions();
+  }
+
+  /// Coming up into the episodes lands on an episode, with the season tabs one
+  /// more press up.
+  void _enterFromBelow(FocusNode node) {
+    if (node == pageNode('episodes') && episodesRailHandle.focus()) return;
+    goTo(node);
   }
 
   @override
@@ -542,7 +552,11 @@ class _StageDetailContentState extends StagePageState<StageDetailContent> {
       fullWidthPrimary: true,
       rowMaxWidth: landscape ? columnWidth : null,
       onUpProxyFocus: _onUpProxyFocus,
-      downOut: () => goTo(down()),
+      downOut: () {
+        // A show's episodes are what comes after its buttons on a TV.
+        if (landscape && usesTvRows && episodesRailHandle.focus()) return;
+        goTo(down());
+      },
       onArrowRightAtEnd: landscape && _beside.isNotEmpty
           ? () => goTo(_besideStops.firstOrNull)
           : null,

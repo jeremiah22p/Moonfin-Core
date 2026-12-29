@@ -198,11 +198,12 @@ Widget osdCenterTransport(double scale, OsdTransportBuilder build) {
 }
 
 /// The transport docked at the start of the bottom row, sized like the
-/// buttons beside it.
+/// buttons beside it. Without [skips] it's only play and the seeks.
 Widget osdDockedTransport({
   required bool landscape,
   required double scale,
   required OsdTransportBuilder build,
+  bool skips = true,
 }) {
   final size = osdRowButtonSize(landscape: landscape);
   Widget button(OsdTransportButton button) =>
@@ -213,15 +214,19 @@ Widget osdDockedTransport({
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.start,
       children: [
-        button(OsdTransportButton.previous),
-        const SizedBox(width: 4),
+        if (skips) ...[
+          button(OsdTransportButton.previous),
+          const SizedBox(width: 4),
+        ],
         button(OsdTransportButton.seekBack),
         const SizedBox(width: 8),
         button(OsdTransportButton.playPause),
         const SizedBox(width: 8),
         button(OsdTransportButton.seekForward),
-        const SizedBox(width: 4),
-        button(OsdTransportButton.next),
+        if (skips) ...[
+          const SizedBox(width: 4),
+          button(OsdTransportButton.next),
+        ],
       ],
     ),
   );
