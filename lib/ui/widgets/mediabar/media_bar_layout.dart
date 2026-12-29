@@ -127,7 +127,11 @@ class MediaBarTreeButtons extends StatelessWidget {
               MakdButton.favorite =>
                 isFavorite ? Icons.favorite : Icons.favorite_border,
             },
-            label: kind == MakdButton.play ? l10n.play : null,
+            label: switch (kind) {
+              MakdButton.play => l10n.play,
+              MakdButton.info => 'More Info',
+              MakdButton.favorite => null,
+            },
           ),
       ],
     );
@@ -164,7 +168,7 @@ class _TreeButtonState extends State<_TreeButton> {
         ? AppColorScheme.onButtonFocused
         : AppColorScheme.onButtonNormal;
     final label = widget.label;
-    final radius = label == null ? 24.0 : 12.0;
+    final radius = label == null ? 24.0 : 6.0;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -178,11 +182,12 @@ class _TreeButtonState extends State<_TreeButton> {
           width: label == null ? 48 : null,
           padding: label == null
               ? null
-              : const EdgeInsets.symmetric(horizontal: 18),
+              : const EdgeInsets.symmetric(horizontal: 22),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: AppRadius.circular(radius),
-            border: widget.focused
+            // A labelled button lights up whole, so it needs no ring.
+            border: widget.focused && label == null
                 ? Border.fromBorderSide(
                     ThemeRegistry.active.borders.focusBorder,
                   )

@@ -139,12 +139,12 @@ class MakdMetrics {
 }
 
 /// The buttons under a slide, in the original's order.
-enum MakdButton { info, play, favorite }
+enum MakdButton { play, info, favorite }
 
 /// Outside titles open in Seerr and have nothing to play or favorite.
 List<MakdButton> makdButtonsFor(MediaBarSlideItem item) => item.isExternal
     ? const [MakdButton.info]
-    : const [MakdButton.info, MakdButton.play, MakdButton.favorite];
+    : const [MakdButton.play, MakdButton.info, MakdButton.favorite];
 
 /// Which of the at most five dots is lit. Past five titles a dot stands for a
 /// share of them.

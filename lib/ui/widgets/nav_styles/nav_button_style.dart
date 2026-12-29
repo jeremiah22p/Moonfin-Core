@@ -71,8 +71,8 @@ class NavButtonStyle extends InheritedWidget {
   bool updateShouldNotify(NavButtonStyle oldWidget) => oldWidget.style != style;
 }
 
-/// A Tabline tab: a bare label with an underline. The page on screen gets an
-/// accent underline, focus a white one and a brighter, larger label.
+/// A Tabline tab: a bare label. Focus puts it in a white pill, and the page on
+/// screen keeps a faint one.
 class TablineTabLabel extends StatelessWidget {
   const TablineTabLabel({
     super.key,
@@ -96,82 +96,53 @@ class TablineTabLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color color;
-    if (focused || selected) {
+    if (focused) {
+      color = const Color(0xFF141414);
+    } else if (selected) {
       color = Colors.white;
-    } else if (hovered) {
-      color = Colors.white.withValues(alpha: 0.9);
     } else {
-      color = Colors.white.withValues(alpha: 0.68);
+      color = Colors.white.withValues(alpha: hovered ? 0.9 : 0.7);
     }
-    final underline = focused
-        ? Colors.white
-        : selected
-        ? AppColorScheme.accent
-        : hovered
-        ? Colors.white.withValues(alpha: 0.35)
-        : Colors.transparent;
     return Center(
-      child: AnimatedScale(
-        scale: focused ? 1.12 : 1.0,
+      child: AnimatedContainer(
         duration: _duration,
         curve: Curves.easeOut,
-        child: IntrinsicWidth(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The TV row is short, so the gaps shrink before the underline is
-              // pushed out of it at the larger UI scales.
-              const Flexible(flex: 7, child: SizedBox(height: 7)),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: fontSize,
-                      height: 1.3,
-                      fontWeight: focused
-                          ? FontWeight.w700
-                          : selected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      shadows: [
-                        const Shadow(color: Color(0x99000000), blurRadius: 6),
-                        if (focused)
-                          const Shadow(
-                            color: Color(0x73FFFFFF),
-                            blurRadius: 18,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (badgeCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFE53935),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
-                ],
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+        decoration: BoxDecoration(
+          color: focused
+              ? Colors.white
+              : Colors.white.withValues(alpha: selected ? 0.16 : 0),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontSize: fontSize,
+                height: 1.3,
+                // One weight, so the tabs beside it hold still.
+                fontWeight: FontWeight.w600,
+                shadows: focused
+                    ? null
+                    : const [Shadow(color: Color(0x99000000), blurRadius: 6)],
               ),
-              const Flexible(flex: 4, child: SizedBox(height: 4)),
-              AnimatedContainer(
-                duration: _duration,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: underline,
-                  borderRadius: BorderRadius.circular(2),
+            ),
+            if (badgeCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE53935),
+                  shape: BoxShape.circle,
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );

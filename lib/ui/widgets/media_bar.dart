@@ -2145,11 +2145,14 @@ class _MediaBarState extends State<MediaBar>
       > 0 => TextAlign.end,
       _ => TextAlign.center,
     };
-    // Everything but the art and the arrows steps aside for a trailer.
-    Widget stepAside(Widget child) => IgnorePointer(
-      ignoring: _isTrailerPlaying,
+    // Everything but the art and the arrows steps aside for a trailer. Aya
+    // plays it inside its frame, so there the title and buttons stay and only
+    // the longer text [fades].
+    final keepsTitle = tree.look == 'aya' && !isMobile;
+    Widget stepAside(Widget child, {bool fades = false}) => IgnorePointer(
+      ignoring: _isTrailerPlaying && (!keepsTitle || fades),
       child: AnimatedOpacity(
-        opacity: _isTrailerPlaying ? 0 : 1,
+        opacity: _isTrailerPlaying && (!keepsTitle || fades) ? 0 : 1,
         duration: const Duration(milliseconds: 300),
         child: child,
       ),
@@ -2167,6 +2170,7 @@ class _MediaBarState extends State<MediaBar>
           child: hug(id, child),
         ),
       ),
+      fades: id == 'overview' || id == 'ratings',
     );
 
     Widget backdrop({required bool whole}) {
@@ -3010,8 +3014,9 @@ class _MediaBarState extends State<MediaBar>
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight) {
       // Over a full screen trailer the first press ends it and brings the bar
-      // back, and it stays off for this slide.
-      if (_isTrailerPlaying) {
+      // back, and it stays off for this slide. A tree with the Aya look keeps
+      // its buttons over the trailer, so there the keys just walk them.
+      if (_isTrailerPlaying && activeMediaBarLayout(widget.prefs)?.look != 'aya') {
         _dismissedTrailerItemId = _activeTrailerItemId;
         _cancelTrailerPreview(retainYouTubePlayer: true);
         return KeyEventResult.handled;

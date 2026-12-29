@@ -8,6 +8,7 @@ import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
 import '../../../util/artwork_request_size.dart';
 import '../../../util/platform_detection.dart';
+import '../../layout_tree/layout_scrim.dart';
 import '../../mixins/focus_state_mixin.dart';
 import '../focus/glass_focus_halo.dart';
 import '../home_row_spacing.dart';
@@ -424,7 +425,21 @@ class _AyaMediaBarState extends State<AyaMediaBar> {
                     fit: StackFit.expand,
                     children: [
                       _buildAnimatedSlide(context, theme, item),
-                      if (widget.trailerOverlay != null) widget.trailerOverlay!,
+                      if (widget.trailerOverlay != null) ...[
+                        widget.trailerOverlay!,
+                        // A theme's tree keeps its title and buttons over the
+                        // trailer, on a fade so they stay readable.
+                        if (widget.content case final content?
+                            when !_usesMobilePoster(context, item)) ...[
+                          IgnorePointer(
+                            child: scrimLayer(
+                              LayoutScrim.start,
+                              Colors.black.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          content(item),
+                        ],
+                      ],
                       if (widget.indicators && widget.items.length > 1)
                         _buildIndicators(),
                       ...widget.navArrows,

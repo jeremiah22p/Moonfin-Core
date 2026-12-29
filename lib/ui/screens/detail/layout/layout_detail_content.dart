@@ -178,8 +178,30 @@ abstract class LayoutPageState<T extends LayoutDetailContent>
       children: [
         if (widget.root.blockIds.contains('backdrop'))
           ColoredBox(color: AppColorScheme.background)
-        else
-          pageBackdrop(item, widget.backdropUrl, landscape: landscape),
+        else ...[
+          pageBackdrop(
+            item,
+            widget.backdropUrl,
+            landscape: landscape,
+            scrim: landscape ? LayoutScrim.start : LayoutScrim.flat,
+          ),
+          if (landscape) ...[
+            // The foot fades into the page, where the rows start.
+            scrimLayer(LayoutScrim.bottom, AppColorScheme.background),
+            // Further down, the rows run over the picture, so it steps back.
+            ListenableBuilder(
+              listenable: pageScroll,
+              builder: (context, child) {
+                final offset = pageScroll.hasClients ? pageScroll.offset : 0.0;
+                return Opacity(
+                  opacity: (offset / 320).clamp(0.0, 0.85),
+                  child: child,
+                );
+              },
+              child: ColoredBox(color: AppColorScheme.background),
+            ),
+          ],
+        ],
         if (landscape) page else DetailHold(child: page),
       ],
     );
@@ -340,13 +362,19 @@ class _LayoutDetailContentState extends LayoutPageState<LayoutDetailContent> {
           'overview',
           Align(
             alignment: AlignmentDirectional.topStart,
-            child: stageOverview(
-              overview,
-              landscape: landscape,
-              onArrowLeft: () =>
-                  leaveBlock('overview', TraversalDirection.left),
-              onArrowRight: () =>
-                  leaveBlock('overview', TraversalDirection.right),
+            // Kept off the clear side of the picture.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: landscape ? 580 : double.infinity,
+              ),
+              child: stageOverview(
+                overview,
+                landscape: landscape,
+                onArrowLeft: () =>
+                    leaveBlock('overview', TraversalDirection.left),
+                onArrowRight: () =>
+                    leaveBlock('overview', TraversalDirection.right),
+              ),
             ),
           ),
         ),
