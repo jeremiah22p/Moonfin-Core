@@ -702,14 +702,14 @@ class MakdButtons extends StatelessWidget {
               border: Border.all(
                 width: p,
                 color: favorite
-                    ? const Color(0x99FF4D4D)
+                    ? AppColorScheme.accent.withValues(alpha: 0.6)
                     : _white.withValues(alpha: hover ? 0.7 : 0.35),
               ),
             ),
             child: Icon(
               icon,
               size: 22 * p,
-              color: favorite ? const Color(0xFFFF4D4D) : _white,
+              color: favorite ? AppColorScheme.accent : _white,
             ),
           ),
         );

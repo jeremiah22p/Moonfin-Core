@@ -2011,7 +2011,7 @@ class _DetailContentState extends State<_DetailContent> {
                 icon: Icons.favorite,
                 onPressed: viewModel.toggleFavorite,
                 isActive: item.isFavorite,
-                activeColor: const Color(0xFFFF4757),
+                activeColor: AppColorScheme.accent,
                 focusNode: favoriteFocusNode,
                 suppressAutoScrollToTop: true,
                 onArrowUp: () {

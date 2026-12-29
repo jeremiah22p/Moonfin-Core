@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
-import 'package:moonfin_design/moonfin_design.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart';
 
@@ -18,6 +17,8 @@ import '../../../preview/preview_mode.dart';
 import '../../../preview/preview_session.dart';
 import '../../navigation/destinations.dart';
 import '../../widgets/adaptive/adaptive_dialog.dart';
+import '../../widgets/dusk_opening.dart';
+import '../../widgets/dusk_star.dart';
 import '../../widgets/overlay_sheet.dart';
 import '../../widgets/pin_entry_dialog.dart';
 import '../../widgets/focus/request_initial_focus.dart';
@@ -163,6 +164,7 @@ class _StartupScreenState extends State<StartupScreen>
       final pinUtil = PinCodeUtil(store, session.activeUserId!);
 
       if (pinUtil.isPinEnabled) {
+        DuskOpening.dismiss();
         final verified = await PinEntryDialog.show(
           context,
           mode: PinEntryMode.verify,
@@ -194,6 +196,7 @@ class _StartupScreenState extends State<StartupScreen>
   }
 
   Future<void> _showSecureStorageWarning() async {
+    DuskOpening.dismiss();
     final l10n = AppLocalizations.of(context);
     await showFocusRestoringDialog<void>(
       context: context,
@@ -225,20 +228,9 @@ class _StartupScreenState extends State<StartupScreen>
       RequestInitialFocus(child: _buildContent(context));
 
   Widget _buildContent(BuildContext context) {
-    final gradientColors = [
-      AppColorScheme.background,
-      AppColorScheme.surfaceVariant,
-      AppColorScheme.surface,
-    ];
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: gradientColors,
-          ),
-        ),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: DuskSky.gradient),
         child: Center(
           child: FadeTransition(
             opacity: _fadeAnimation,
@@ -249,15 +241,8 @@ class _StartupScreenState extends State<StartupScreen>
                   'assets/images/logo_and_text.png',
                   height: _isLargeScreen ? 80 : 56,
                 ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 24,
-                  width: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColorScheme.accent.withValues(alpha: 0.7),
-                  ),
-                ),
+                const SizedBox(height: 16),
+                const DuskStarPulse(size: 96),
               ],
             ),
           ),

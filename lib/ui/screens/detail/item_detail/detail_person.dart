@@ -426,7 +426,7 @@ class _ExpandableBiographyState extends State<ExpandableBiography> {
                                   l10n.showLess,
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
-                                        color: Colors.white,
+                                        color: AppColorScheme.accent,
                                         fontWeight: FontWeight.w600,
                                       ),
                                 ),
@@ -458,7 +458,7 @@ class _ExpandableBiographyState extends State<ExpandableBiography> {
                               l10n.readMore,
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Colors.white,
+                                    color: AppColorScheme.accent,
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),

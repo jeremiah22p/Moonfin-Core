@@ -136,8 +136,8 @@ class TablineTabLabel extends StatelessWidget {
               Container(
                 width: 7,
                 height: 7,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE53935),
+                decoration: BoxDecoration(
+                  color: AppColorScheme.accent,
                   shape: BoxShape.circle,
                 ),
               ),

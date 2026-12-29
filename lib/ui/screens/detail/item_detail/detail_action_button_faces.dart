@@ -491,7 +491,7 @@ class _DetailActionButtonState extends State<_DetailActionButton>
           ? AppColorScheme.onButtonFocused
           : (accentPrimary ? AppColorScheme.onAccent : labelColor);
       final heartColor = (widget.icon == Icons.favorite && widget.isActive)
-          ? const Color(0xFFE50914)
+          ? AppColorScheme.accent
           : fg;
       final pillInner = Container(
         height: height,
@@ -563,7 +563,7 @@ class _DetailActionButtonState extends State<_DetailActionButton>
         ? AdaptiveIcon(
             widget.icon ?? Icons.play_arrow,
             color: (widget.icon == Icons.favorite && widget.isActive)
-                ? const Color(0xFFE50914)
+                ? AppColorScheme.accent
                 : (accentPrimary && !showHighlight
                       ? AppColorScheme.onAccent
                       : iconColor),
@@ -574,7 +574,7 @@ class _DetailActionButtonState extends State<_DetailActionButton>
               : AdaptiveIcon(
                   widget.icon!,
                   color: (widget.icon == Icons.favorite && widget.isActive)
-                      ? const Color(0xFFE50914)
+                      ? AppColorScheme.accent
                       : iconColor,
                   size: 24 * scale,
                 ));

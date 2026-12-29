@@ -1158,7 +1158,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
         },
       ),
       isActive: true,
-      activeColor: const Color(0xFFFF4757),
+      activeColor: AppColorScheme.accent,
     );
   }
 
@@ -1711,7 +1711,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
             autofocus: autofocusPlay,
             onPressed: viewModel.toggleFavorite,
             isActive: item.isFavorite,
-            activeColor: const Color(0xFFFF4757),
+            activeColor: AppColorScheme.accent,
             onArrowUp:
                 NavigationLayout.focusNavbarNotifier.value != null ||
                     widget.upTarget != null
@@ -2116,7 +2116,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
           icon: Icons.favorite,
           onPressed: viewModel.toggleFavorite,
           isActive: item.isFavorite,
-          activeColor: const Color(0xFFFF4757),
+          activeColor: AppColorScheme.accent,
         ),
       if (_ratableItemTypes.contains(item.type) &&
           viewModel.supportsPersonalRating &&
@@ -2278,8 +2278,6 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
           label: l10n.admin,
           icon: Icons.settings,
           onPressed: () => _showAdminDialog(context, item),
-          isActive: true,
-          activeColor: const Color(0xFFD32F2F),
         ),
     };
 

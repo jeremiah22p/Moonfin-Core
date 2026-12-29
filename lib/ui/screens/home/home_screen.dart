@@ -52,6 +52,7 @@ import '../../../preference/home_section_config.dart';
 import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
 import '../../widgets/bidi_text.dart';
+import '../../widgets/dusk_opening.dart';
 import '../../widgets/exit_confirmation_dialog.dart';
 import '../../widgets/overlay_sheet.dart';
 import '../../widgets/quick_return_wrapper.dart';
@@ -1453,6 +1454,7 @@ class HomeRowListState extends State<HomeRowList>
       (_) => _updateIsScrolledToTop(),
     );
     widget.viewModel.addListener(_onViewModelChanged);
+    _tellOpeningWhenReady();
     final mediaBarState = widget.mediaBarViewModel?.state;
     widget.mediaBarViewModel?.addListener(_onMediaBarStateChanged);
     _lastMediaBarStateRuntime = mediaBarState?.runtimeType;
@@ -1478,7 +1480,18 @@ class HomeRowListState extends State<HomeRowList>
     _wasEmpty = empty;
   }
 
+  /// Lets the opening fly into Home once there is a row to land on.
+  void _tellOpeningWhenReady() {
+    if (!DuskOpening.isShowing) return;
+    final viewModel = widget.viewModel;
+    if (viewModel.rows.any((row) => !row.isLoading) ||
+        (!viewModel.isLoading && viewModel.rows.isNotEmpty)) {
+      DuskOpening.homeReady();
+    }
+  }
+
   void _onViewModelChanged() {
+    _tellOpeningWhenReady();
     traceSync('mf.home.rowsChanged', () {
       _invalidateStaticRowHeightCache();
       _updateOffsets();

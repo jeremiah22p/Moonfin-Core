@@ -72,6 +72,10 @@ class SlidingPillTabs extends StatefulWidget {
   /// blur on every frame. Apple TV is fast enough to keep the real glass.
   final bool overFlatColor;
 
+  /// Greys the picked segment out until the strip has focus, so on a TV a
+  /// white pill always means the remote is on it.
+  final bool quietUntilFocused;
+
   const SlidingPillTabs({
     super.key,
     required this.labels,
@@ -84,6 +88,7 @@ class SlidingPillTabs extends StatefulWidget {
     this.onSelectCurrent,
     this.alignment = Alignment.centerLeft,
     this.overFlatColor = false,
+    this.quietUntilFocused = false,
   });
 
   @override
@@ -381,10 +386,17 @@ class _SlidingPillTabsState extends State<SlidingPillTabs> {
     final onSurface = AppColorScheme.onSurface;
     final selectedIndex = widget.selectedIndex;
 
-    final thumbColor = glass
+    final quiet = widget.quietUntilFocused && !_focused;
+    final thumbColor = quiet
+        ? onSurface.withValues(alpha: 0.10)
+        : glass
         ? onSurface.withValues(alpha: 0.22)
         : AppColorScheme.buttonActive;
-    final selectedTextColor = glass ? onSurface : inkOnButtonActive();
+    final selectedTextColor = quiet
+        ? onSurface.withValues(alpha: 0.70)
+        : glass
+        ? onSurface
+        : inkOnButtonActive();
 
     // The thumb only renders once segments are measured, so its first frame is
     // already at the right geometry. Later selection changes animate from
@@ -423,7 +435,7 @@ class _SlidingPillTabsState extends State<SlidingPillTabs> {
                       : FontWeight.w500,
                   color: i == selectedIndex
                       ? selectedTextColor
-                      : onSurface.withValues(alpha: 0.75),
+                      : onSurface.withValues(alpha: quiet ? 0.45 : 0.75),
                 ),
               ),
             ),

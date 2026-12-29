@@ -13,6 +13,7 @@ import '../../../layout_tree/layout_scrim.dart';
 import '../../../layout_tree/layout_tree_view.dart';
 import '../../../layout_tree/screen_layout.dart';
 import '../../../widgets/bottom_nav/bottom_navbar.dart';
+import '../../../widgets/modern_row.dart' show usesTvRows;
 import '../../../widgets/navigation_layout.dart';
 import '../../../widgets/seerr/seerr_facts.dart';
 import '../detail_hold.dart';
@@ -21,6 +22,7 @@ import '../detail_page.dart';
 import '../spotlight/spotlight_images.dart';
 import '../stage/stage_detail_content.dart';
 import 'detail_layout.dart';
+import 'detail_tab_strip.dart';
 
 /// The detail page laid out by the active theme's tree. It has Stage's
 /// parts, as blocks the tree places, and D-pad focus moves between them the
@@ -141,13 +143,16 @@ abstract class LayoutPageState<T extends LayoutDetailContent>
   }
 
   /// [blocks] laid out by the tree on a scrolling page over the backdrop,
-  /// with each focusable block's [stops] from top to bottom.
+  /// with each focusable block's [stops] from top to bottom. [root] stands in
+  /// for the theme's own tree.
   Widget treePage(
     AggregatedItem item,
     Map<String, Widget> blocks,
     Map<String, List<FocusNode>> stops, {
     required bool landscape,
+    LayoutContainer? root,
   }) {
+    final tree = root ?? widget.root;
     // Rewired with the page, since which sections exist depends on what
     // loaded.
     wireBlocks(blocks.keys.toSet(), stops);
@@ -166,7 +171,7 @@ abstract class LayoutPageState<T extends LayoutDetailContent>
         bottomNavContentPadding(context, landscape ? 48 : 32),
       ),
       child: LayoutTreeView(
-        root: widget.root,
+        root: tree,
         blocks: blocks,
         fill: detailsFillBlocks,
         previewScreen: item.type == 'Person' ? 'person' : 'details',
@@ -176,7 +181,7 @@ abstract class LayoutPageState<T extends LayoutDetailContent>
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (widget.root.blockIds.contains('backdrop'))
+        if (tree.blockIds.contains('backdrop'))
           ColoredBox(color: AppColorScheme.background)
         else ...[
           pageBackdrop(
@@ -299,8 +304,179 @@ abstract class LayoutPageState<T extends LayoutDetailContent>
   );
 }
 
+/// One tab of a details page on a TV, and the blocks it shows.
+typedef _DetailTab = ({String id, String label, List<String> blocks});
+
+/// The blocks that stay above the tabs: the picture, the title and the
+/// buttons.
+const _heroBlocks = {
+  'backdrop',
+  'poster',
+  'title',
+  'info',
+  'overview',
+  'actions',
+};
+
 class _LayoutDetailContentState extends LayoutPageState<LayoutDetailContent> {
+  /// Where the tabs come to rest once the viewer moves down to them, as a
+  /// share of the screen's height. It leaves room for a show's seasons and
+  /// episodes under them, so nothing below the tabs has to scroll.
+  static const _tabsRestAt = 0.2;
+
+  final _tabsKey = GlobalKey();
+
+  /// The tab the viewer picked. The first one is open until they pick.
+  String? _pickedTab;
+
+  /// The page's tree while its sections are tabs, or null when they run down
+  /// the page the way the theme laid them out.
+  LayoutContainer? _tabTree;
+
+  /// The way into each block under the tabs, top one first.
+  List<FocusNode> _openTabStops = const [];
+
+  /// Row titles that would only repeat the open tab.
+  Set<String> _tabTitles = const {};
+
   ItemDetailViewModel get _vm => widget.viewModel;
+
+  @override
+  LayoutContainer get focusTree => _tabTree ?? widget.root;
+
+  @override
+  String sectionTitle(String title) =>
+      _tabTitles.contains(title) ? '' : super.sectionTitle(title);
+
+  /// The page has two resting places, the title or the tabs, so it glides
+  /// between those rather than to whatever took focus.
+  void _settle({required bool onTabs}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tabTree == null || !pageScroll.hasClients) return;
+      final position = pageScroll.position;
+      var target = 0.0;
+      if (onTabs) {
+        final page = position.context.storageContext.findRenderObject();
+        final tabs = _tabsKey.currentContext?.findRenderObject();
+        if (page is! RenderBox || tabs is! RenderBox) return;
+        if (!page.attached || !tabs.attached) return;
+        final y = tabs.localToGlobal(Offset.zero, ancestor: page).dy;
+        target = pageScroll.offset + y - page.size.height * _tabsRestAt;
+      }
+      target = target.clamp(0.0, position.maxScrollExtent);
+      if ((target - pageScroll.offset).abs() < 1) return;
+      pageScroll.animateTo(
+        target,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  @override
+  void goTo(FocusNode? section) {
+    // Only a second row under a tab can be past the bottom of the screen.
+    final below = section == null ? -1 : _openTabStops.indexOf(section);
+    if (_tabTree == null || section == null || below > 0) {
+      return super.goTo(section);
+    }
+    final node = entryFor(section);
+    if (node.context?.mounted != true) return;
+    node.requestFocus();
+    _settle(onTabs: below == 0 || section == pageNode('tabs'));
+  }
+
+  @override
+  void reveal(BuildContext section) {
+    if (_tabTree == null) super.reveal(section);
+  }
+
+  Widget _settling(Widget child, {required bool onTabs}) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (has) {
+      if (has) _settle(onTabs: onTabs);
+    },
+    child: child,
+  );
+
+  /// The tabs this title has something for, in Netflix's order. [present] is
+  /// every section that loaded, less the ones the theme put by the title.
+  List<_DetailTab> _tabsFor(
+    Set<String> present,
+    List<(String, String, List<AggregatedItem>)> collection,
+    AppLocalizations l10n,
+  ) {
+    final all = <_DetailTab>[
+      (id: 'episodes', label: l10n.episodes, blocks: const ['episodes']),
+      (
+        id: 'collection',
+        label: collectionLabel(collection, l10n),
+        blocks: const ['collection'],
+      ),
+      (id: 'similar', label: l10n.moreLikeThis, blocks: const ['similar']),
+      (id: 'extras', label: l10n.extras, blocks: const ['extras']),
+      (id: 'cast', label: l10n.detailSectionCast, blocks: const ['cast']),
+      (id: 'chapters', label: l10n.chapters, blocks: const ['chapters']),
+      (
+        id: 'collections',
+        label: l10n.collections,
+        blocks: const ['collections'],
+      ),
+      (
+        id: 'details',
+        label: l10n.details,
+        blocks: const [
+          'tracks',
+          'facts',
+          'reviews',
+          'seerrFacts',
+          'seerrTags',
+          'streaming',
+          'seerrCollection',
+          'seerrRows',
+        ],
+      ),
+    ];
+    return [
+      for (final (:id, :label, :blocks) in all)
+        if (blocks.any(present.contains))
+          (
+            id: id,
+            label: label,
+            blocks: [
+              for (final b in blocks)
+                if (present.contains(b)) b,
+            ],
+          ),
+    ];
+  }
+
+  /// The theme's tree down to the title and buttons, then the tabs, then what
+  /// the open one holds.
+  LayoutContainer _treeWithTabs(_DetailTab open) {
+    bool isHero(LayoutNode node) => switch (node) {
+      LayoutBlock(:final id) => _heroBlocks.contains(id),
+      LayoutContainer(:final blockIds) => blockIds.any(_heroBlocks.contains),
+    };
+    final root = widget.root;
+    // Slots of their own, clear of the theme's, since focus goes by them.
+    var slot = 1000;
+    LayoutBlock block(String id) =>
+        LayoutBlock(id: id, path: '${root.path}.${slot++}');
+    return LayoutContainer(
+      type: LayoutContainerType.column,
+      path: root.path,
+      gap: LayoutGap.medium,
+      children: [
+        for (final child in root.children)
+          if (isHero(child)) child,
+        block('tabs'),
+        for (final id in open.blocks) block(id),
+        block('tabs-room'),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +489,19 @@ class _LayoutDetailContentState extends LayoutPageState<LayoutDetailContent> {
     final placed = widget.root.blockIds;
 
     final overview = overviewText(item);
+    // On a TV the sections are tabs under the title, like Netflix, rather
+    // than rows further and further down the page.
+    final tabbed = landscape && usesTvRows && !_vm.isSeerrOnly;
+    final collection = collectionGroups(_vm, widget.prefs, l10n);
+    _tabTitles = tabbed
+        ? {
+            l10n.moreLikeThis,
+            l10n.detailSectionCast,
+            l10n.extras,
+            l10n.chapters,
+            if (collection.length == 1) collection.single.$2,
+          }
+        : const <String>{};
     final focusable = <String, List<DetailPageSection>>{
       'tracks': [
         ?tracksSection(
@@ -388,7 +577,79 @@ class _LayoutDetailContentState extends LayoutPageState<LayoutDetailContent> {
       ...sectionStops(focusable),
     };
     if (_vm.isSeerrOnly) focusFirstStopWithoutButtons(stops);
-    return treePage(item, blocks, stops, landscape: landscape);
+
+    final hero = <String>{
+      for (final child in widget.root.children)
+        ...switch (child) {
+          LayoutBlock(:final id) => _heroBlocks.contains(id)
+                ? <String>{id}
+                : const <String>{},
+          LayoutContainer(:final blockIds) =>
+            blockIds.any(_heroBlocks.contains) ? blockIds : const <String>{},
+        },
+    };
+    final tabs = tabbed
+        ? _tabsFor(
+            focusable.keys.toSet().difference(hero),
+            collection,
+            l10n,
+          )
+        : const <_DetailTab>[];
+    if (tabs.isEmpty) {
+      _tabTree = null;
+      _openTabStops = const [];
+      return treePage(item, blocks, stops, landscape: landscape);
+    }
+
+    final picked = tabs.indexWhere((t) => t.id == _pickedTab);
+    final open = tabs[picked < 0 ? 0 : picked];
+    final tree = _tabTree = _treeWithTabs(open);
+    _openTabStops = [for (final id in open.blocks) ...?stops[id]];
+    final tabsNode = pageNode('tabs');
+    return treePage(
+      item,
+      {
+        for (final id in hero)
+          if (blocks[id] case final block?)
+            id: id == 'actions' || id == 'overview'
+                ? _settling(block, onTabs: false)
+                : block,
+        'tabs': focusBlock(
+          'tabs',
+          KeyedSubtree(
+            key: _tabsKey,
+            child: _settling(
+              DetailTabStrip(
+                labels: [for (final t in tabs) t.label],
+                selectedIndex: tabs.indexOf(open),
+                onChanged: (i) => setState(() => _pickedTab = tabs[i].id),
+                focusNode: tabsNode,
+                onUp: () => leaveBlock('tabs', TraversalDirection.up),
+                onDown: () => leaveBlock('tabs', TraversalDirection.down),
+              ),
+              onTabs: true,
+            ),
+          ),
+        ),
+        for (final id in open.blocks)
+          id: _TabFade(
+            key: ValueKey('detail-tab-${open.id}-$id'),
+            child: _settling(blocks[id]!, onTabs: true),
+          ),
+        // Lets the tabs reach their resting place however little is under
+        // them, so they stay put as the viewer goes from one to the next.
+        'tabs-room': SizedBox(height: MediaQuery.sizeOf(context).height * 0.6),
+      },
+      {
+        for (final id in hero)
+          if (stops[id] case final own?) id: own,
+        'tabs': [tabsNode],
+        for (final id in open.blocks)
+          if (stops[id] case final own?) id: own,
+      },
+      landscape: landscape,
+      root: tree,
+    );
   }
 
   bool _isShow(AggregatedItem item) =>
@@ -423,4 +684,36 @@ class _LayoutDetailContentState extends LayoutPageState<LayoutDetailContent> {
           : null,
     );
   }
+}
+
+/// Eases a tab's content in, so going from one tab to the next doesn't flash.
+class _TabFade extends StatefulWidget {
+  const _TabFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TabFade> createState() => _TabFadeState();
+}
+
+class _TabFadeState extends State<_TabFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..forward();
+  late final Animation<double> _opacity = CurvedAnimation(
+    parent: _in,
+    curve: Curves.easeOut,
+  );
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
 }

@@ -16,6 +16,7 @@ import '../../../../widgets/focus/context_menu_sheet.dart';
 import '../../../../widgets/focus/hub_focus_memory.dart';
 import '../../../../../util/focus/scroll_utils.dart';
 import '../../../../widgets/focus/locked_focus_row.dart';
+import '../../../../widgets/modern_row.dart' show usesTvRows;
 import '../../../../widgets/scroll_edge_arrows.dart';
 import '../../../../widgets/seerr/seerr_image_urls.dart';
 import '../../../../widgets/seerr/seerr_item_status.dart';
@@ -35,6 +36,10 @@ const double _kTabsToRail = 18;
 /// How a page reaches the episodes of its [MinimalistEpisodesSection].
 class EpisodesRailHandle {
   bool Function()? _focus;
+
+  /// The season last picked, so a page that takes the section away and brings
+  /// it back opens it where the viewer left it.
+  int? _season;
 
   /// Focuses the episode last left, and says whether there was one to focus.
   bool focus() => _focus?.call() ?? false;
@@ -144,6 +149,7 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
   void initState() {
     super.initState();
     widget.railHandle?._focus = _focusRail;
+    _selectedSeason = widget.railHandle?._season;
     _beginEpisodesLoad();
   }
 
@@ -196,6 +202,7 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
   void _selectSeason(int number) {
     if (_selectedSeason == number) return;
     setState(() => _selectedSeason = number);
+    widget.railHandle?._season = number;
     // The rail shows where Down from the tabs will land, its start unless the
     // viewer left that season's rail somewhere else, but the tabs keep focus.
     // Left and right change the season as you pass over it, so pulling focus
@@ -513,6 +520,7 @@ class _MinimalistEpisodesSectionState extends State<MinimalistEpisodesSection> {
                 padding: MinimalistRailInsets.of(context),
                 child: SlidingPillTabs(
                   key: const ValueKey('minimalist-season-tabs'),
+                  quietUntilFocused: usesTvRows,
                   labels: [for (final n in seasons) _vm.seasonLabel(l10n, n)],
                   selectedIndex: selected == null ? 0 : seasons.indexOf(selected),
                   onChanged: (index) => _selectSeason(seasons[index]),

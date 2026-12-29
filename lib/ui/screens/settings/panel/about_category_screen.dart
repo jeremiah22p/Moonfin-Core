@@ -40,21 +40,11 @@ class _AboutCategoryScreen extends StatelessWidget {
               _TvSettingsListTile(
                 leading: const Icon(Icons.code),
                 title: Text(l10n.sourceCode),
-                subtitle: Text(l10n.sourceCodeUrl),
+                subtitle: const Text('https://github.com/jeremiah22p/Moonfin-Core'),
                 onTap: () => showQrOrLaunch(
                   context,
-                  url: 'https://github.com/Moonfin-Client/Moonfin-Core',
+                  url: 'https://github.com/jeremiah22p/Moonfin-Core',
                   title: l10n.sourceCode,
-                ),
-              ),
-              _TvSettingsListTile(
-                leading: const Icon(Icons.bug_report),
-                title: Text(l10n.settingsReportAnIssue),
-                subtitle: Text(l10n.settingsReportAnIssueSubtitle),
-                onTap: () => showQrOrLaunch(
-                  context,
-                  url: 'https://github.com/Moonfin-Client/Moonfin-Core/issues',
-                  title: l10n.settingsReportAnIssue,
                 ),
               ),
               _TvSettingsListTile(
@@ -87,27 +77,21 @@ class _AboutCategoryScreen extends StatelessWidget {
                   context.navigateTopLevel(Destinations.setup);
                 },
               ),
-              _TvSettingsListTile(
-                leading: const Icon(Icons.forum),
-                title: Text(l10n.settingsJoinDiscord),
-                subtitle: Text(l10n.settingsJoinDiscordSubtitle),
-                onTap: () => showQrOrLaunch(
-                  context,
-                  url: 'https://discord.gg/moonfin',
-                  title: l10n.settingsJoinTheDiscord,
-                ),
-              ),
-              _TvSettingsListTile(
-                leading: const Icon(Icons.favorite),
-                title: Text(l10n.settingsSupportMoonfin),
-                subtitle: Text(l10n.settingsSupportMoonfinSubtitle),
-                onTap: () => showSupportDialog(context),
-              ),
             ],
           ),
           _SectionHeader(l10n.settingsLegal),
           adaptiveListSection(
             children: [
+              _TvSettingsListTile(
+                leading: const Icon(Icons.nightlight_outlined),
+                title: const Text('Built on Moonfin'),
+                subtitle: Text(l10n.sourceCodeUrl),
+                onTap: () => showQrOrLaunch(
+                  context,
+                  url: 'https://github.com/Moonfin-Client/Moonfin-Core',
+                  title: l10n.sourceCode,
+                ),
+              ),
               _TvSettingsListTile(
                 leading: const Icon(Icons.description),
                 title: Text(l10n.settingsLicenses),
@@ -117,16 +101,6 @@ class _AboutCategoryScreen extends StatelessWidget {
                   url:
                       'https://github.com/Moonfin-Client/Moonfin-Core/blob/main/LICENSE',
                   title: l10n.settingsLicenses,
-                ),
-              ),
-              _TvSettingsListTile(
-                leading: const Icon(Icons.privacy_tip),
-                title: Text(l10n.settingsPrivacyPolicy),
-                subtitle: Text(l10n.settingsPrivacyPolicySubtitle),
-                onTap: () => showQrOrLaunch(
-                  context,
-                  url: 'https://moonfin.io/privacy',
-                  title: l10n.settingsPrivacyPolicy,
                 ),
               ),
             ],

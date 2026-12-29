@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../preference/preference_constants.dart';
+import '../dusk_star.dart';
 
 /// Extension helpers to map loading animation enums to layout properties.
 extension LoadingAnimationSizeX on LoadingAnimationSize {
@@ -244,8 +244,8 @@ class LoadingAnimationWidget extends StatelessWidget {
   }
 }
 
-/// 3D Y-axis spinning gradient Moonfin logo animation.
-class MoonfinLogoAnimation extends StatefulWidget {
+/// The app's own star, slowly breathing.
+class MoonfinLogoAnimation extends StatelessWidget {
   final double size;
   final LoadingAnimationSpeed speed;
 
@@ -256,62 +256,13 @@ class MoonfinLogoAnimation extends StatefulWidget {
   });
 
   @override
-  State<MoonfinLogoAnimation> createState() => _MoonfinLogoAnimationState();
-}
-
-class _MoonfinLogoAnimationState extends State<MoonfinLogoAnimation>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  Duration get _duration =>
-      Duration(milliseconds: (8000 / widget.speed.multiplier).round());
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: _duration,
-      vsync: this,
-    )..repeat();
-  }
-
-  @override
-  void didUpdateWidget(covariant MoonfinLogoAnimation oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.speed != widget.speed) {
-      _controller.duration = _duration;
-      if (_controller.isAnimating) {
-        _controller.repeat();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.001)
-            ..rotateY(_controller.value * 2 * math.pi),
-          child: child,
-        );
-      },
-      child: SvgPicture.asset(
-        'assets/icons/moonfin_logo.svg',
-        width: widget.size,
-        height: widget.size,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => DuskStarPulse(
+    size: size,
+    // The glow fades out well before its edge, so it is drawn past its box to
+    // look as big as a logo there.
+    spread: 1.5,
+    period: Duration(milliseconds: (2000 / speed.multiplier).round()),
+  );
 }
 
 /// Sleek gradient circular progress spinner.

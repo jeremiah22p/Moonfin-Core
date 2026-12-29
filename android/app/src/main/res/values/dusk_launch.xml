@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The empty sky the opening starts from. Matches DuskSky.launch. -->
+    <color name="dusk_launch">#070a1c</color>
+</resources>
