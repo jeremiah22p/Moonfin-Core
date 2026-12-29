@@ -28,6 +28,7 @@ import '../../data/models/media_bar_state.dart';
 import '../../data/repositories/item_mutation_repository.dart';
 import '../../data/services/background_service.dart';
 import '../../data/services/media_server_client_factory.dart';
+import '../../data/services/saved_trailers.dart';
 import '../../data/services/sponsorblock_service.dart';
 import '../../data/services/youtube_stream_resolver.dart';
 import '../../data/viewmodels/media_bar_view_model.dart';
@@ -185,11 +186,13 @@ class _MediaBarState extends State<MediaBar>
   // A bar that keeps its title over the trailer can start it almost at once.
   // The others cover their text with it, so they leave time to read first.
   Duration get _previewRevealDelay => _keepsTitleOverTrailer
-      ? const Duration(milliseconds: 500)
+      ? const Duration(milliseconds: 250)
       : const Duration(seconds: 3);
   Duration get _trailerPrepareDebounce => _keepsTitleOverTrailer
-      ? const Duration(milliseconds: 200)
+      ? const Duration(milliseconds: 100)
       : const Duration(milliseconds: 500);
+  Duration get _trailerFade =>
+      Duration(milliseconds: _keepsTitleOverTrailer ? 300 : 800);
   static const _trailerResolveTimeout = Duration(seconds: 10);
   static const _mediaKitTrailerReadyTimeout = Duration(seconds: 15);
   static const _youtubeRevealBufferDelay = Duration(milliseconds: 900);
@@ -636,6 +639,7 @@ class _MediaBarState extends State<MediaBar>
       _makdFavorites.clear();
       _prefetchAround(state.items, _currentIndex);
       _prefetchAllInBackground(state.items, _currentIndex);
+      unawaited(_warmSavedTrailers(state.items));
       if (_isGalleryMode()) {
         _prefetchGalleryWindow(state.items, _currentIndex);
       }
@@ -653,6 +657,27 @@ class _MediaBarState extends State<MediaBar>
       final current = state.items.elementAtOrNull(_currentIndex);
       if (_activeTrailerItemId == null && current != null) {
         _scheduleTrailerPreview(current);
+      }
+    }
+  }
+
+  /// Looks up the slides' saved trailers and builds the player before the bar
+  /// has a use for them, so the first one only has to open.
+  Future<void> _warmSavedTrailers(List<MediaBarSlideItem> items) async {
+    if (!_keepsTitleOverTrailer ||
+        !SavedTrailers.supported ||
+        !widget.prefs.resolveMediaBarTrailerPreview()) {
+      return;
+    }
+    for (final item in items.take(12).toList()) {
+      if (item.isExternal) continue;
+      final url = await SavedTrailers.urlFor(
+        _clientForServer(item.serverId),
+        item.itemId,
+      );
+      if (!mounted) return;
+      if (url != null && _trailerPlayer == null && _isHomeRouteActive) {
+        setState(_ensureTrailerPlayer);
       }
     }
   }
@@ -1103,11 +1128,17 @@ class _MediaBarState extends State<MediaBar>
     final webOnly = PlatformDetection.isWeb;
     final supportsEmbeddedYouTube = _supportsEmbeddedYouTubePreview();
 
+    // A TV opens the file itself, which starts much sooner.
+    if (_keepsTitleOverTrailer && !item.isExternal) {
+      streamUrl = await SavedTrailers.urlFor(client, item.itemId);
+      if (!mounted || resolveId != _trailerResolveId) return;
+    }
+
     // Negotiate local trailers through the shared PlaybackInfo path (direct-play
     // when compatible, transcode otherwise) instead of a hand-built URL.
     try {
       // Outside titles aren't on the server, so they have no local trailer.
-      final trailers = item.isExternal
+      final trailers = item.isExternal || streamUrl != null
           ? const <Map<String, dynamic>>[]
           : await client.itemsApi.getLocalTrailers(item.itemId);
       if (!mounted || resolveId != _trailerResolveId) return;
@@ -1250,6 +1281,7 @@ class _MediaBarState extends State<MediaBar>
       } else {
         final player = _ensureTrailerPlayer();
         await player.setVolume(0);
+        if (_keepsTitleOverTrailer) await SavedTrailers.readyPlayer(player);
         if (!mounted || resolveId != _trailerResolveId) return;
 
         await YouTubeStreamResolver.preferAudioLanguage(
@@ -1433,6 +1465,7 @@ class _MediaBarState extends State<MediaBar>
     int resolveId,
   ) async {
     if (!mounted || resolveId != _trailerResolveId) return false;
+    if (player.state.position > Duration.zero) return true;
     try {
       await player.stream.position
           .firstWhere((position) => position > Duration.zero)
@@ -3448,7 +3481,7 @@ class _MediaBarState extends State<MediaBar>
           child: IgnorePointer(
             child: AnimatedOpacity(
               opacity: _trailerVideoOpacity,
-              duration: const Duration(milliseconds: 800),
+              duration: _trailerFade,
               child: _trailerUsingAppleTv
                   ? FittedBox(
                       fit: BoxFit.cover,
@@ -3481,7 +3514,7 @@ class _MediaBarState extends State<MediaBar>
               opacity: _activeYouTubeVideoId != null
                   ? _trailerVideoOpacity
                   : 0.0,
-              duration: const Duration(milliseconds: 800),
+              duration: _trailerFade,
               child: ClipRect(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -3532,7 +3565,7 @@ class _MediaBarState extends State<MediaBar>
           child: IgnorePointer(
             child: AnimatedOpacity(
               opacity: _trailerVideoOpacity,
-              duration: const Duration(milliseconds: 800),
+              duration: _trailerFade,
               child: ClipRect(
                 child: WebLocalTrailer(
                   key: ValueKey(_activeWebTrailerUrl),

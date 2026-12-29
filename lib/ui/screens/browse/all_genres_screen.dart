@@ -38,6 +38,10 @@ const _backgroundArtworkConcurrency = 4;
 /// else puts genres in the grid that lead nowhere.
 const _videoGenreItemTypes = ['Movie', 'Series'];
 
+/// Some metadata sources write their genres in lower case.
+String _displayName(String name) =>
+    name.isEmpty ? name : name[0].toUpperCase() + name.substring(1);
+
 bool _isCompact(BuildContext context) =>
     !PlatformDetection.isTV &&
     (PlatformDetection.useMobileUi ||
@@ -155,7 +159,7 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
 
         return GenreCardData(
           id: data['Id']?.toString() ?? '',
-          name: data['Name'] as String? ?? '',
+          name: _displayName(data['Name'] as String? ?? ''),
           itemCount: x.itemCount,
           imageUrl: imageUrl,
           backdropUrl: backdropUrl,
@@ -408,8 +412,12 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: PlatformDetection.isTV
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.center,
                   children: [
+                    // A remote has Back for this, and the cards for the rest.
+                    if (!PlatformDetection.isTV) ...[
                     FocusableToolbarButton(
                       icon: Icons.home,
                       size: 42 * desktopScale,
@@ -426,11 +434,16 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                       onTap: _showSettingsDialog,
                     ),
                     SizedBox(width: 12 * desktopScale),
+                    ],
                     Text(
-                      AppLocalizations.of(context).allGenres,
+                      PlatformDetection.isTV
+                          ? AppLocalizations.of(context).genres
+                          : AppLocalizations.of(context).allGenres,
                       style: TextStyle(
                         fontSize: 26 * desktopScale,
-                        fontWeight: FontWeight.w300,
+                        fontWeight: PlatformDetection.isTV
+                            ? FontWeight.w700
+                            : FontWeight.w300,
                         color: AppColorScheme.onSurface,
                       ),
                     ),
@@ -471,8 +484,11 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
             ? (constraints.maxWidth < 600 ? 1 : 2)
             : (isMobile ? 1 : 2);
         final maxColumns = isMobile ? 4 : 8;
+        // Three big wide cards across read well from the sofa.
         final crossAxisCount =
-            ((constraints.maxWidth - hPad * 2 + spacing) /
+            PlatformDetection.isTV && _imageType == ImageType.thumb
+            ? 3
+            : ((constraints.maxWidth - hPad * 2 + spacing) /
                     (_cardWidth() + spacing))
                 .floor()
                 .clamp(minColumns, maxColumns);

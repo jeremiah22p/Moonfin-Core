@@ -79,6 +79,10 @@ class _GenreGridCardState extends State<GenreGridCard> with FocusStateMixin {
     super.dispose();
   }
 
+  String get _countLabel => widget.genre.itemCount == 1
+      ? '1 title'
+      : '${widget.genre.itemCount} titles';
+
   @override
   Widget build(BuildContext context) {
     final borders = ThemeRegistry.active.borders;
@@ -240,11 +244,11 @@ class _GenreGridCardState extends State<GenreGridCard> with FocusStateMixin {
                               const SizedBox(height: 2),
                               showMarquee
                                   ? MarqueeText(
-                                      text: '${widget.genre.itemCount} items',
+                                      text: _countLabel,
                                       style: subtitleStyle,
                                     )
                                   : BidiText(
-                                      '${widget.genre.itemCount} items',
+                                      _countLabel,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: subtitleStyle,

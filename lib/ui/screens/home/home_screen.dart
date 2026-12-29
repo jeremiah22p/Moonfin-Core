@@ -36,6 +36,7 @@ import '../../../data/services/media_server_client_factory.dart';
 import '../../../data/services/plugin_sync_service.dart';
 import '../../../data/services/row_data_source.dart';
 import '../../../data/services/user_data_sync.dart';
+import '../../../data/services/saved_trailers.dart';
 import '../../../data/services/youtube_stream_resolver.dart';
 import '../../../data/services/connectivity_service.dart';
 import '../../../data/services/log_service.dart';
@@ -792,6 +793,9 @@ class HomeRowListState extends State<HomeRowList>
     5,
   );
   static const double _focusedRowExtraSpacing = 20.0;
+
+  /// How bright a TV draws the rows that don't have focus.
+  static const double _idleRowOpacity = 0.35;
   static const Duration _focusedRowSpacingDuration = Duration(
     milliseconds: 200,
   );
@@ -1083,7 +1087,7 @@ class HomeRowListState extends State<HomeRowList>
   static const _previewOpenTimeout = Duration(seconds: 10);
   static const _pinTransitionDistance = 96.0;
   static Duration get _previewStartDelay =>
-      Duration(milliseconds: usesTvRows ? 700 : 1200);
+      Duration(milliseconds: usesTvRows ? 400 : 1200);
   static Duration get _focusHandoffDuration => navigationAnimationDuration;
   // Ease out so the scroll starts moving as soon as the key is pressed.
   static const _focusHandoffCurve = Curves.easeOutSine;
@@ -1900,6 +1904,10 @@ class HomeRowListState extends State<HomeRowList>
       return;
     }
 
+    if (usesTvRows && previewMode == UserPreferences.mediaPreviewTrailer) {
+      unawaited(_warmSavedTrailer(item));
+    }
+
     late final Timer thisTimer;
     thisTimer = Timer(delay, () async {
       if (!mounted || !_isHomeRouteActive()) {
@@ -1913,6 +1921,18 @@ class HomeRowListState extends State<HomeRowList>
       await _startSharedPreview(item, previewKey);
     });
     _previewDelayTimer = thisTimer;
+  }
+
+  /// Finds [item]'s saved trailer and builds the player while its card is still
+  /// widening, so that only opening the file is left.
+  Future<void> _warmSavedTrailer(AggregatedItem item) async {
+    final client = item.serverId == 'seerr' ? null : _clientForItem(item);
+    final ownerId = _trailerOwnerId(item);
+    if (client == null || ownerId == null) return;
+    final url = await SavedTrailers.urlFor(client, ownerId);
+    if (url != null && mounted && _isHomeRouteActive()) {
+      _ensureSharedPreviewPlayer();
+    }
   }
 
   bool _isPreviewRequestActive(int requestId, String? previewKey) {
@@ -2162,6 +2182,7 @@ class HomeRowListState extends State<HomeRowList>
         _previewUsingMedia3 = false;
         final player = _ensureSharedPreviewPlayer();
         await player.setVolume(previewVolume);
+        if (usesTvRows) await SavedTrailers.readyPlayer(player);
         if (!_isPreviewRequestActive(requestId, previewKey)) {
           return;
         }
@@ -2204,11 +2225,14 @@ class HomeRowListState extends State<HomeRowList>
 
         // mpv reports a YouTube stream as playing a few seconds before any of
         // it arrives, so the card waits for it to move rather than go black.
-        if (source.youTube) {
-          final started = await player.stream.position
-              .firstWhere((position) => position > Duration.zero)
-              .timeout(_previewOpenTimeout)
-              .then((_) => true, onError: (_) => false);
+        // A TV waits for a saved one too, and keeps its picture up meanwhile.
+        if (source.youTube || (usesTvRows && source.trailer)) {
+          final started =
+              player.state.position > Duration.zero ||
+              await player.stream.position
+                  .firstWhere((position) => position > Duration.zero)
+                  .timeout(_previewOpenTimeout)
+                  .then((_) => true, onError: (_) => false);
           if (!_isPreviewRequestActive(requestId, previewKey)) return;
           if (!started) {
             _logPreview('trailer never started');
@@ -2294,9 +2318,7 @@ class HomeRowListState extends State<HomeRowList>
   ) async {
     if (_trailerVideoIds.containsKey(ownerId)) return _trailerVideoIds[ownerId];
     // One saved on the server starts sooner, and has its own player.
-    if ((await client.itemsApi.getLocalTrailers(ownerId)).isNotEmpty) {
-      return _trailerVideoIds[ownerId] = null;
-    }
+    if (await SavedTrailers.urlFor(client, ownerId) != null) return null;
     final details = await client.itemsApi.getItem(ownerId);
     final picked = (details['ProviderIds'] as Map?)?[pickedTrailerKey];
     if (picked is String && picked.isNotEmpty) {
@@ -2468,6 +2490,18 @@ class HomeRowListState extends State<HomeRowList>
   ) async {
     final ownerId = _trailerOwnerId(item);
     if (ownerId == null) return null;
+
+    final saved = await SavedTrailers.urlFor(client, ownerId);
+    if (saved != null) {
+      return (
+        url: saved,
+        start: Duration.zero,
+        youTube: false,
+        trailer: true,
+        audioLanguage: null,
+        label: 'saved trailer for $ownerId',
+      );
+    }
 
     try {
       final local = (await client.itemsApi.getLocalTrailers(ownerId))
@@ -5915,12 +5949,23 @@ class HomeRowListState extends State<HomeRowList>
                             // pinned height, so the rows below move away as
                             // the row offsets expect instead of its content
                             // sliding into the next row.
-                            child: lockRowHeight && !PlatformDetection.useMobileUi
-                                ? SizedBox(
-                                    height: rowExtents[rowIndex],
-                                    child: shiftedRow,
-                                  )
-                                : shiftedRow,
+                            // On a TV only the row in use is at full
+                            // brightness.
+                            child: AnimatedOpacity(
+                              opacity: usesTvRows && rowIndex != activeRowIndex
+                                  ? _idleRowOpacity
+                                  : 1,
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOut,
+                              child:
+                                  lockRowHeight &&
+                                      !PlatformDetection.useMobileUi
+                                  ? SizedBox(
+                                      height: rowExtents[rowIndex],
+                                      child: shiftedRow,
+                                    )
+                                  : shiftedRow,
+                            ),
                           );
                         },
                       ),
