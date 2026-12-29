@@ -75,7 +75,7 @@ enum DetailButton {
       return false;
     }
     return switch (this) {
-      DetailButton.cast => !PlatformDetection.isTV,
+      DetailButton.cast || DetailButton.watched => !PlatformDetection.isTV,
       DetailButton.download ||
       DetailButton.deleteFiles => PlatformDetection.supportsOfflineDownloads,
       DetailButton.seerrRequest ||

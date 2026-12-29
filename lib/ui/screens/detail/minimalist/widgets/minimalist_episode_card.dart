@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
 import '../../../../../data/models/aggregated_item.dart';
+import '../../../../../util/platform_detection.dart';
 import '../../../../../util/playback_time_label.dart';
 import '../../../../widgets/media_badge.dart';
 import '../../../../widgets/offline_aware_image.dart';
@@ -156,7 +157,7 @@ class _MinimalistEpisodeCardState extends State<MinimalistEpisodeCard> {
                               fontSize: 13,
                             ),
                           ),
-                        if (episode.isPlayed)
+                        if (episode.isPlayed && !PlatformDetection.isTV)
                           const Positioned(
                             right: 8,
                             top: 8,

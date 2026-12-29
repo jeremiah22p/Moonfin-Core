@@ -16,6 +16,7 @@ import '../../../util/artwork_request_size.dart';
 import '../../../util/platform_detection.dart';
 import '../../../util/safe_side_padding.dart';
 import '../../navigation/destinations.dart';
+import '../../util/dusk_labels.dart';
 import '../../widgets/focus/focusable_toolbar_button.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 import '../../widgets/genre_grid_card.dart';
@@ -437,7 +438,7 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                     ],
                     Text(
                       PlatformDetection.isTV
-                          ? AppLocalizations.of(context).genres
+                          ? DuskLabels.categories
                           : AppLocalizations.of(context).allGenres,
                       style: TextStyle(
                         fontSize: 26 * desktopScale,

@@ -17,6 +17,7 @@ import '../../../data/utils/merged_copies.dart';
 import '../../../util/signed_in_server_features.dart';
 import '../../../util/server_url.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../util/dusk_labels.dart';
 import '../../util/error_message.dart';
 import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
@@ -32,6 +33,7 @@ import '../adaptive/adaptive_dialog.dart';
 import '../change_artwork_dialog.dart';
 import '../identify_dialog.dart';
 import '../merged_copy_picker.dart';
+import '../modern_row.dart' show usesTvRows;
 import '../overlay_sheet.dart';
 
 class ItemContextAction {
@@ -311,15 +313,19 @@ List<ItemContextAction> contextActionsFor(
     );
     // A rewatch stopped part way gets both, so it can be finished without
     // losing its watched state.
-    if (!item.isPlayed || hasProgress) actions.add(markPlayed(true));
-    if (item.isPlayed) actions.add(markPlayed(false));
+    if (!usesTvRows) {
+      if (!item.isPlayed || hasProgress) actions.add(markPlayed(true));
+      if (item.isPlayed) actions.add(markPlayed(false));
+    }
 
     // A watched item with a resume point (a rewatch stopped part way) sits in
     // Continue Watching too, so it gets the hide as well.
     if (hasProgress) {
       actions.add(ItemContextAction(
         icon: Icons.visibility_off_outlined,
-        label: l10n.contextMenuHideFromContinueWatching,
+        label: usesTvRows
+            ? DuskLabels.hideFromWatching
+            : l10n.contextMenuHideFromContinueWatching,
         onSelect: () async {
           // The server's own hide holds on every device and keeps the
           // resume point. This device's list is the fallback.
@@ -367,8 +373,14 @@ List<ItemContextAction> contextActionsFor(
 
     if (itemServerSupports(item.serverId, (f) => f.supportsFavoriteFor(type))) {
       actions.add(ItemContextAction(
-        icon: item.isFavorite ? Icons.favorite : Icons.favorite_border,
-        label: item.isFavorite
+        icon: DuskLabels.savesToList(type)
+            ? (item.isFavorite ? Icons.check_rounded : Icons.add_rounded)
+            : (item.isFavorite ? Icons.favorite : Icons.favorite_border),
+        label: DuskLabels.savesToList(type)
+            ? (item.isFavorite
+                  ? DuskLabels.removeFromList
+                  : DuskLabels.addToList)
+            : item.isFavorite
             ? l10n.contextMenuRemoveFromFavorites
             : l10n.contextMenuAddToFavorites,
         onSelect: () async {

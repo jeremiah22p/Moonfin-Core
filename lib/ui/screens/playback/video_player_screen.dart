@@ -112,6 +112,7 @@ import '../../../watch_party/silo_watch_party_manager.dart';
 import '../watch_party/silo_watch_party_screen.dart';
 import '../../widgets/watch_party/watch_party_player_overlay.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../util/dusk_labels.dart';
 import '../../util/error_message.dart';
 import '../../../playback/media3_player_backend.dart';
 import '../../../util/system_ui.dart';
@@ -6393,14 +6394,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             ),
           if (canFavorite && shows(OsdButton.favorite))
             OsdButton.favorite: _controlButton(
-              isFavorite ? Icons.favorite : Icons.favorite_border,
+              usesTvRows
+                  ? (isFavorite ? Icons.check_rounded : Icons.add_rounded)
+                  : (isFavorite ? Icons.favorite : Icons.favorite_border),
               onPressed: _toggleCurrentItemFavorite,
               size: secondaryIconSize,
               extent: secondaryExtent,
-              tooltip: isFavorite
+              tooltip: usesTvRows
+                  ? (isFavorite
+                        ? DuskLabels.removeFromList
+                        : DuskLabels.addToList)
+                  : isFavorite
                   ? l10n.contextMenuRemoveFromFavorites
                   : l10n.contextMenuAddToFavorites,
-              iconColor: isFavorite
+              iconColor: isFavorite && !usesTvRows
                   ? Theme.of(context).colorScheme.error
                   : Colors.white,
             ),

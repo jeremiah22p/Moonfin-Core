@@ -7,6 +7,7 @@ import '../../l10n/current_app_localizations.dart';
 import '../../preference/user_preferences.dart';
 import '../../ui/screens/home/home_row_source.dart';
 import '../../ui/screens/home/home_view_model.dart';
+import '../../ui/util/dusk_labels.dart';
 import '../models/aggregated_item.dart';
 import '../models/home_row.dart';
 import '../services/row_data_source.dart';
@@ -71,36 +72,30 @@ class RowsPageQuery {
     ),
   ];
 
-  /// The rows of the Favorites page.
-  static List<RowsPageQuery> favoriteRows() {
-    final l10n = currentAppLocalizations();
-    RowsPageQuery row(String id, String title, String type) => RowsPageQuery(
-      id: id,
-      title: title,
-      types: [type],
+  /// The rows of My Dusk, after Currently Watching.
+  static List<RowsPageQuery> mine() => const [
+    RowsPageQuery(
+      id: 'page_my_list',
+      title: DuskLabels.list,
+      types: DuskLabels.listTypes,
       favorites: true,
       pages: true,
       rowType: HomeRowType.favorites,
-    );
-    return [
-      row('favorites_series', l10n.favoriteSeriesRow, 'Series'),
-      row('favorites_movies', l10n.favoriteMoviesRow, 'Movie'),
-      row('favorites_episodes', l10n.favoriteEpisodesRow, 'Episode'),
-      row('page_favorite_collections', l10n.collections, 'BoxSet'),
-    ];
-  }
+    ),
+  ];
 
   static const _titles = ['Series', 'Movie'];
 }
 
-/// The rows of a page that looks like Home but holds one library, or the
-/// favorites. They always take All rows' look.
+/// The rows of a page that looks like Home but holds one library, or
+/// what's yours. They always take All rows' look.
 class RowsPageViewModel extends ChangeNotifier implements HomeRowSource {
   RowsPageViewModel({
     required MediaServerClient client,
     required UserPreferences prefs,
     required List<RowsPageQuery> queries,
     this.resumeFrom,
+    this.resumeAll = false,
   }) : _client = client,
        _prefs = prefs,
        _queries = queries {
@@ -115,6 +110,9 @@ class RowsPageViewModel extends ChangeNotifier implements HomeRowSource {
 
   /// The library a Continue Watching row leads the page with, if any.
   final String? resumeFrom;
+
+  /// Whether the page leads with what's being watched in every library.
+  final bool resumeAll;
 
   List<HomeRow> _rows = const [];
   @override
@@ -155,7 +153,7 @@ class RowsPageViewModel extends ChangeNotifier implements HomeRowSource {
 
     final resume = resumeFrom;
     final loaded = await Future.wait([
-      if (resume != null) orNull(_loadResume(resume)),
+      if (resume != null || resumeAll) orNull(_loadResume(resume)),
       for (final query in _queries) orNull(_loadRow(query)),
     ]);
     if (_disposed || generation != _generation) return;
@@ -179,13 +177,18 @@ class RowsPageViewModel extends ChangeNotifier implements HomeRowSource {
     return load();
   }
 
-  /// What's been started in the library and the next episodes of its shows,
+  /// What's been started and the next episodes of its shows, in one library or
+  /// all of them,
   /// one card for each show, as Home has it.
-  Future<HomeRow?> _loadResume(String libraryId) async {
+  Future<HomeRow?> _loadResume(String? libraryId) async {
     final source = RowDataSource(_client);
     final (resume, nextUp) = await (
-      source.loadLibraryResume(libraryId, _serverId),
-      source.loadLibraryNextUp(libraryId, _serverId),
+      libraryId == null
+          ? source.loadResume(_serverId)
+          : source.loadLibraryResume(libraryId, _serverId),
+      libraryId == null
+          ? source.loadNextUp(_serverId)
+          : source.loadLibraryNextUp(libraryId, _serverId),
     ).wait;
     final items = HomeViewModel.onePerShow(
       HomeViewModel.appendNewArrivals(const [], [

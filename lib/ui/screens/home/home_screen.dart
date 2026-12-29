@@ -757,6 +757,9 @@ class HomeRowList extends StatefulWidget {
   final WidgetBuilder? emptyBuilder;
   final bool showRowSubtitles;
 
+  /// Called after a card's menu changed something about it.
+  final VoidCallback? onCardChanged;
+
   /// Keeps each row's remembered card apart from another host's row of the
   /// same id.
   final String focusMemoryPrefix;
@@ -779,6 +782,7 @@ class HomeRowList extends StatefulWidget {
     this.topBarExtent = 0,
     this.emptyBuilder,
     this.showRowSubtitles = true,
+    this.onCardChanged,
     this.focusMemoryPrefix = 'home_',
     this.autofocusFirstRow = false,
   });
@@ -4060,6 +4064,12 @@ class HomeRowListState extends State<HomeRowList>
     NavigationLayout.rowsPageRoute = widget.hostRoute;
   }
 
+  void _onCardChanged() {
+    if (!mounted) return;
+    setState(() {});
+    widget.onCardChanged?.call();
+  }
+
   /// Called after the post-return row refresh lands. The refresh can delete a
   /// row above the anchored one, moving every offset below it while the
   /// scroll position stays put, so re-seat the viewport first. That happens
@@ -6491,7 +6501,7 @@ class HomeRowListState extends State<HomeRowList>
           onLeftEdge: _onRowLeftEdge,
           onTap: (_, item) => _navigateToLibrary(context, item),
           onLongPress: (_, item) =>
-              showContextMenu(context, item, onChanged: () => setState(() {})),
+              showContextMenu(context, item, onChanged: _onCardChanged),
           itemBuilder: (ctx, item, idx, isFocused) {
             final collectionType =
                 (item.rawData['CollectionType'] as String? ?? '').toLowerCase();
@@ -6514,12 +6524,12 @@ class HomeRowListState extends State<HomeRowList>
                   onLongPress: () => showContextMenu(
                     context,
                     item,
-                    onChanged: () => setState(() {}),
+                    onChanged: _onCardChanged,
                   ),
                   onSecondaryTap: () => showContextMenu(
                     context,
                     item,
-                    onChanged: () => setState(() {}),
+                    onChanged: _onCardChanged,
                   ),
                 ),
               ),
@@ -6771,7 +6781,7 @@ class HomeRowListState extends State<HomeRowList>
           showContextMenu(
             context,
             item,
-            onChanged: () => setState(() {}),
+            onChanged: _onCardChanged,
             isContinueWatchingOrNextUp: _isContinueWatchingOrNextUp(row),
           );
         },
@@ -7185,7 +7195,7 @@ class HomeRowListState extends State<HomeRowList>
                     onLongPress: () => showContextMenu(
                       context,
                       item,
-                      onChanged: () => setState(() {}),
+                      onChanged: _onCardChanged,
                       isContinueWatchingOrNextUp:
                           _isContinueWatchingOrNextUp(row),
                     ),

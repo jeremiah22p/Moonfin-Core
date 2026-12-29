@@ -32,6 +32,7 @@ import '../../util/user_image_url.dart';
 import '../navigation/destinations.dart';
 import '../navigation/home_refresh_bus.dart';
 import '../navigation/route_lifecycle_observer.dart';
+import '../util/dusk_labels.dart';
 import 'downloads_nav_slot.dart';
 import 'friends_nav_slot.dart';
 import 'expandable_icon_button.dart';
@@ -893,13 +894,11 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   /// [endsRow] keeps Right from leaving the bar on TV. [inlineLibrariesBefore]
-  /// sends Left back toward the inline libraries. [iconOnly] never opens its
-  /// label.
+  /// sends Left back toward the inline libraries.
   Widget _buildSettingsButton({
     required bool endsRow,
     bool inlineLibrariesBefore = false,
     bool forceExpanded = false,
-    bool iconOnly = false,
     Color? baseColor,
   }) {
     return _orderButton(
@@ -908,7 +907,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
         key: const ValueKey('toolbar_settings'),
         forceExpanded: forceExpanded,
         icon: Icons.settings_rounded,
-        label: iconOnly ? '' : AppLocalizations.of(context).settings,
+        label: AppLocalizations.of(context).settings,
         baseColor: baseColor,
         focusNode: _settingsFocus,
         onKeyEvent: (_, event) {
@@ -947,6 +946,16 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
         },
       ),
     );
+  }
+
+  /// Nothing sits past the last centered tab, so the key stays in the bar.
+  KeyEventResult _stopAtLastTab(FocusNode _, KeyEvent event) {
+    final outward = Directionality.of(context) == TextDirection.rtl
+        ? LogicalKeyboardKey.arrowLeft
+        : LogicalKeyboardKey.arrowRight;
+    return event is! KeyUpEvent && event.logicalKey == outward
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   bool _isLibraryActive(AggregatedLibrary lib) {
@@ -1273,26 +1282,11 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                 alignment: AlignmentDirectional.centerStart,
                 child: _orderButton(order: 0, child: _buildAvatar()),
               ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (showClock) ...[_buildEnd(), const SizedBox(width: 18)],
-                  SizedBox(
-                    height: rowHeight,
-                    child: NavButtonStyle(
-                      style: TopNavbarStyle.classic,
-                      child: _buildSettingsButton(
-                        endsRow: true,
-                        iconOnly: true,
-                        baseColor: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
-                ],
+            if (showClock)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _buildEnd(),
               ),
-            ),
           ],
         ),
       );
@@ -1475,8 +1469,11 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     final kidsMode = _kidsMode;
     final showLiveTv = _showLiveTvButton;
     final navLibraries = _navLibraries;
+    // Centered tabs open what's yours in one page, so there's no library tab.
     final showLibraries =
-        !kidsMode && _prefs.get(UserPreferences.showLibrariesInToolbar);
+        !kidsMode &&
+        !_centersTabs &&
+        _prefs.get(UserPreferences.showLibrariesInToolbar);
     final showLibrariesIndividually =
         _prefs.get(UserPreferences.showLibrariesIndividually);
     final alwaysExpanded = _prefs.get(UserPreferences.navbarAlwaysExpanded);
@@ -1526,9 +1523,12 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
           key: const ValueKey('toolbar_favorites'),
           selected: _isActive(Destinations.allFavorites),
           forceExpanded: alwaysExpanded,
-          icon: Icons.favorite_rounded,
-          label: l10n.favorites,
+          icon: _centersTabs
+              ? Icons.nights_stay_rounded
+              : Icons.favorite_rounded,
+          label: _centersTabs ? DuskLabels.mine : l10n.favorites,
           baseColor: nextNavColor(),
+          onKeyEvent: _centersTabs ? _stopAtLastTab : null,
           onPressed: () {
             if (_isActive(Destinations.allFavorites)) return;
             context.navigateTopLevel(Destinations.allFavorites);
@@ -1618,7 +1618,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                       color: color,
                       fit: BoxFit.contain,
                     ),
-                    label: l10n.genres,
+                    label: _centersTabs ? DuskLabels.categories : l10n.genres,
                     onPressed: () {
                       if (_isActive(Destinations.allGenres)) return;
                       context.navigateTopLevel(Destinations.allGenres);
@@ -1802,7 +1802,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                     label: l10n.serverMessages,
                   ),
                 ),
-              // Centered tabs end with Favorites, and settings has the corner.
+              // Centered tabs end with My Dusk. Settings is in the profile menu.
               if (showFavorites && _centersTabs) ...favoritesTab(98.5),
               if (style == TopNavbarStyle.classic)
                 _buildSettingsButton(

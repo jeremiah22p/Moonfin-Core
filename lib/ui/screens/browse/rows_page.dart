@@ -7,6 +7,7 @@ import 'package:moonfin_design/moonfin_design.dart';
 import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart' show MediaServerClient;
 
+import '../../../data/models/home_row.dart';
 import '../../../data/repositories/mdblist_repository.dart';
 import '../../../data/repositories/media_bar_repository.dart';
 import '../../../data/services/media_server_client_factory.dart';
@@ -17,6 +18,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../preference/user_preferences.dart';
 import '../../navigation/destinations.dart';
 import '../../navigation/route_lifecycle_observer.dart';
+import '../../util/dusk_labels.dart';
 import '../../util/error_message.dart';
 import '../../widgets/modern_row.dart';
 import '../../widgets/navigation_layout.dart';
@@ -96,7 +98,8 @@ class _LibraryRowsPageState extends State<LibraryRowsPage> {
   );
 }
 
-/// Favorites, laid out like Home on a TV.
+/// My Dusk on a TV, laid out like Home: what's being watched, then My List.
+/// Favorites everywhere else.
 class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
 
@@ -105,13 +108,13 @@ class FavoritesPage extends StatelessWidget {
       ? RowsPage(
           client: GetIt.instance<MediaServerClient>(),
           route: Destinations.allFavorites,
-          queries: RowsPageQuery.favoriteRows(),
+          queries: RowsPageQuery.mine(),
         )
       : const FavoritesScreen();
 }
 
 /// A page with Home's banner, rows and cards, holding one library's titles or
-/// the favorites.
+/// what's yours.
 class RowsPage extends StatefulWidget {
   const RowsPage({
     super.key,
@@ -125,7 +128,7 @@ class RowsPage extends StatefulWidget {
   final String route;
   final List<RowsPageQuery> queries;
 
-  /// The library the page holds, or null for the favorites.
+  /// The library the page holds, or null for My Dusk.
   final String? libraryId;
 
   @override
@@ -145,6 +148,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
     prefs: _prefs,
     queries: widget.queries,
     resumeFrom: widget.libraryId,
+    resumeAll: widget.libraryId == null,
   );
   late final _mediaBar = MediaBarViewModel(
     PageMediaBarRepository(
@@ -180,7 +184,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
   void didPushNext() => _onTop = false;
 
   /// Back from a title or the player, where something may have been watched,
-  /// or added to or taken out of the favorites.
+  /// or added to or taken out of My List.
   @override
   void didPopNext() {
     _onTop = true;
@@ -199,21 +203,22 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
       } catch (_) {}
     }
     if (!mounted) return;
-    final before = _titleIds();
+    final before = _listIds();
     await _viewModel.refresh();
     if (!mounted) return;
     _rowsKey.currentState?.ensureFocusAfterReturnRefresh();
     _focusMenuIfEmpty();
     // A new load draws new slides, so the banner keeps the ones it has until
-    // the favorites themselves change.
-    if (widget.libraryId == null && !setEquals(before, _titleIds())) {
+    // My List itself changes.
+    if (widget.libraryId == null && !setEquals(before, _listIds())) {
       unawaited(_mediaBar.load(force: true));
     }
   }
 
-  Set<String> _titleIds() => {
+  Set<String> _listIds() => {
     for (final row in _viewModel.rows)
-      for (final item in row.items) item.id,
+      if (row.rowType == HomeRowType.favorites)
+        for (final item in row.items) item.id,
   };
 
   @override
@@ -268,6 +273,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
                     hostRoute: widget.route,
                     emptyBuilder: _buildEmpty,
                     showRowSubtitles: false,
+                    onCardChanged: () => unawaited(_refreshAfterReturn()),
                     focusMemoryPrefix: '${widget.route}_',
                   ),
                 ),
@@ -282,14 +288,14 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
   Widget _buildEmpty(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final error = _viewModel.error;
-    final favorites = widget.libraryId == null;
+    final mine = widget.libraryId == null;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (error == null && favorites) ...[
+          if (error == null && mine) ...[
             Icon(
-              Icons.favorite_border_rounded,
+              Icons.nights_stay_outlined,
               size: 44,
               color: AppColorScheme.onSurface.withValues(alpha: 0.5),
             ),
@@ -298,8 +304,8 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
           Text(
             error != null
                 ? describeError(error, l10n)
-                : favorites
-                ? l10n.noFavoritesYet
+                : mine
+                ? DuskLabels.emptyList
                 : l10n.noItems,
             style: TextStyle(
               fontSize: 18,

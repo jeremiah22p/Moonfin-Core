@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/data/viewmodels/rows_page_view_model.dart';
+import 'package:moonfin/ui/util/dusk_labels.dart';
 
 void main() {
   test('a library page ends with everything in it', () {
@@ -10,9 +11,10 @@ void main() {
     expect(rows.last.pages, isTrue);
   });
 
-  test('every favorites row only asks for favorites', () {
-    final rows = RowsPageQuery.favoriteRows();
-    expect(rows.every((r) => r.favorites && r.pages), isTrue);
-    expect(rows.first.types, ['Series']);
+  test('My Dusk has one list with everything saved to it', () {
+    final list = RowsPageQuery.mine().single;
+    expect(list.title, DuskLabels.list);
+    expect(list.favorites && list.pages, isTrue);
+    expect(list.types, containsAll(['Series', 'Movie', 'Episode']));
   });
 }

@@ -3,6 +3,8 @@ import '../../l10n/app_localizations.dart';
 import '../../preference/preference_constants.dart';
 import '../../preference/seerr_preferences.dart';
 import '../../util/server_section_title.dart';
+import '../widgets/modern_row.dart' show usesTvRows;
+import 'dusk_labels.dart';
 
 /// The Seerr page builds its rows from the type alone, so it localizes the
 /// title here rather than carrying one around.
@@ -51,6 +53,7 @@ String localizeHomeRowTitle({
   }
   switch (row.id) {
     case 'resume':
+      if (usesTvRows) return DuskLabels.watching;
       return mergeContinueWatchingAndNextUp
           ? l10n.continueWatchingAndNextUp
           : l10n.continueWatching;
@@ -136,7 +139,9 @@ String localizeHomeRowTitle({
       return l10n.mdblistWatchingNow;
   }
 
-  if (row.id.startsWith('resume_')) return l10n.continueWatching;
+  if (row.id.startsWith('resume_')) {
+    return usesTvRows ? DuskLabels.watching : l10n.continueWatching;
+  }
   if (row.id.startsWith('nextUp_')) return l10n.nextUp;
   if (row.id.startsWith('lastPlayed_')) return l10n.lastPlayed;
   if (row.id.startsWith('albumartist_')) return l10n.albumArtists;

@@ -8,6 +8,7 @@ import '../../../preference/user_preferences.dart';
 import '../../../util/platform_detection.dart';
 import '../../layout_tree/layout_scrim.dart';
 import '../../layout_tree/screen_layout.dart';
+import '../modern_row.dart' show usesTvRows;
 import 'makd_classic.dart';
 
 /// The blocks a theme can place in the media bar.
@@ -130,7 +131,9 @@ class MediaBarTreeButtons extends StatelessWidget {
               MakdButton.info => null,
               MakdButton.play => Icons.play_arrow,
               MakdButton.favorite =>
-                isFavorite ? Icons.favorite : Icons.favorite_border,
+                usesTvRows
+                    ? (isFavorite ? Icons.check_rounded : Icons.add_rounded)
+                    : (isFavorite ? Icons.favorite : Icons.favorite_border),
             },
             label: switch (kind) {
               MakdButton.play => l10n.play,

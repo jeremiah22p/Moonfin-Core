@@ -1,5 +1,6 @@
 import '../data/models/aggregated_item.dart';
 import '../preference/preference_constants.dart';
+import 'platform_detection.dart';
 
 typedef ItemWatchState = ({
   bool isFullyWatched,
@@ -58,6 +59,8 @@ bool showsWatchedIndicator({
   required String? itemType,
   int? unplayedCount,
 }) {
+  // A TV only shows how far along something is.
+  if (PlatformDetection.isTV) return false;
   final marked = isPlayed || (unplayedCount ?? 0) > 0;
 
   return switch (behavior) {

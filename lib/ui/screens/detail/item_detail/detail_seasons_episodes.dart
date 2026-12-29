@@ -528,7 +528,9 @@ class _EpisodeListCardState extends State<_EpisodeListCard>
                             _EpisodeProgressBar(
                               percentage: ep.playedPercentage!,
                             ),
-                          if (ep.isPlayed && (ep.playedPercentage ?? 0) == 0)
+                          if (!usesTvRows &&
+                              ep.isPlayed &&
+                              (ep.playedPercentage ?? 0) == 0)
                             const Positioned(
                               top: 6,
                               right: 6,

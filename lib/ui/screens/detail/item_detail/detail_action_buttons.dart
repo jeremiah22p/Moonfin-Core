@@ -1587,6 +1587,8 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
     return button.icon == Icons.check_circle ||
         button.icon == Icons.check_circle_outline ||
         button.icon == Icons.favorite ||
+        button.icon == Icons.add_rounded ||
+        button.icon == Icons.check_rounded ||
         button.icon == Icons.playlist_add ||
         button.icon == Icons.delete_outline ||
         button.icon == Icons.movie_outlined;
@@ -1596,6 +1598,8 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
     return button.icon == Icons.check_circle ||
         button.icon == Icons.check_circle_outline ||
         button.icon == Icons.favorite ||
+        button.icon == Icons.add_rounded ||
+        button.icon == Icons.check_rounded ||
         button.icon == Icons.playlist_add ||
         button.icon == Icons.settings;
   }
@@ -1604,6 +1608,8 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
     return button.icon == Icons.check_circle ||
         button.icon == Icons.check_circle_outline ||
         button.icon == Icons.favorite ||
+        button.icon == Icons.add_rounded ||
+        button.icon == Icons.check_rounded ||
         button.icon == Icons.playlist_add ||
         button.icon == Icons.settings ||
         button.icon == Icons.movie_outlined;
@@ -2096,7 +2102,7 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
               ? _watchWithGroup(context, item)
               : _pickForWatchParty(context, item),
         ),
-      if (shows(DetailButton.watched))
+      if (!usesTvRows && shows(DetailButton.watched))
         DetailButton.watched: _DetailActionButton(
           label: isBook
               ? (item.isPlayed ? l10n.finished : l10n.unread)
@@ -2112,8 +2118,16 @@ class DetailActionButtonsState extends State<DetailActionButtons> {
             (f) => f.supportsFavoriteFor(item.type),
           ))
         DetailButton.favorite: _DetailActionButton(
-          label: item.isFavorite ? l10n.favorited : l10n.favorite,
-          icon: Icons.favorite,
+          label: DuskLabels.savesToList(item.type)
+              ? DuskLabels.list
+              : item.isFavorite
+              ? l10n.favorited
+              : l10n.favorite,
+          icon: !DuskLabels.savesToList(item.type)
+              ? Icons.favorite
+              : item.isFavorite
+              ? Icons.check_rounded
+              : Icons.add_rounded,
           onPressed: viewModel.toggleFavorite,
           isActive: item.isFavorite,
           activeColor: AppColorScheme.accent,
