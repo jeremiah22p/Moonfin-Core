@@ -178,8 +178,7 @@ class RowsPageViewModel extends ChangeNotifier implements HomeRowSource {
   }
 
   /// What's been started and the next episodes of its shows, in one library or
-  /// all of them,
-  /// one card for each show, as Home has it.
+  /// all of them. One card for each show, as Home has it.
   Future<HomeRow?> _loadResume(String? libraryId) async {
     final source = RowDataSource(_client);
     final (resume, nextUp) = await (

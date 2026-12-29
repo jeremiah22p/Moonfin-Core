@@ -1,13 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:playback_core/playback_core.dart';
 import 'package:server_core/server_core.dart' show MediaServerClient;
 
-import '../../../data/models/home_row.dart';
 import '../../../data/repositories/mdblist_repository.dart';
 import '../../../data/repositories/media_bar_repository.dart';
 import '../../../data/services/media_server_client_factory.dart';
@@ -113,8 +111,8 @@ class FavoritesPage extends StatelessWidget {
       : const FavoritesScreen();
 }
 
-/// A page with Home's banner, rows and cards, holding one library's titles or
-/// what's yours.
+/// A page with Home's rows and cards, holding one library's titles under a
+/// banner, or what's yours without one.
 class RowsPage extends StatefulWidget {
   const RowsPage({
     super.key,
@@ -150,24 +148,24 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
     resumeFrom: widget.libraryId,
     resumeAll: widget.libraryId == null,
   );
-  late final _mediaBar = MediaBarViewModel(
-    PageMediaBarRepository(
-      widget.client,
+
+  /// A library has Home's banner. My Dusk goes straight to its rows.
+  late final MediaBarViewModel? _mediaBar = switch (widget.libraryId) {
+    final libraryId? => MediaBarViewModel(
+      PageMediaBarRepository(widget.client, _prefs, parentId: libraryId),
+      GetIt.instance<MdbListRepository>(),
       _prefs,
-      parentId: widget.libraryId,
-      favoritesOnly: widget.libraryId == null,
+      widget.client,
+      cacheScope: widget.route,
     ),
-    GetIt.instance<MdbListRepository>(),
-    _prefs,
-    widget.client,
-    cacheScope: widget.route,
-  );
+    null => null,
+  };
 
   @override
   void initState() {
     super.initState();
     unawaited(_viewModel.load().then((_) => _focusMenuIfEmpty()));
-    unawaited(_mediaBar.load());
+    if (_mediaBar case final bar?) unawaited(bar.load());
   }
 
   /// An empty page has nothing to land on, so the remote starts on the menu.
@@ -203,23 +201,11 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
       } catch (_) {}
     }
     if (!mounted) return;
-    final before = _listIds();
     await _viewModel.refresh();
     if (!mounted) return;
     _rowsKey.currentState?.ensureFocusAfterReturnRefresh();
     _focusMenuIfEmpty();
-    // A new load draws new slides, so the banner keeps the ones it has until
-    // My List itself changes.
-    if (widget.libraryId == null && !setEquals(before, _listIds())) {
-      unawaited(_mediaBar.load(force: true));
-    }
   }
-
-  Set<String> _listIds() => {
-    for (final row in _viewModel.rows)
-      if (row.rowType == HomeRowType.favorites)
-        for (final item in row.items) item.id,
-  };
 
   @override
   void dispose() {
@@ -227,7 +213,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
     _isScrolledToTop.dispose();
     _hoverPaused.dispose();
     _viewModel.dispose();
-    _mediaBar.dispose();
+    _mediaBar?.dispose();
     super.dispose();
   }
 

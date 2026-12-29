@@ -23,7 +23,6 @@ import '../models/media_bar_state.dart';
 import '../services/custom_external_lists_service.dart';
 import '../services/library_scope_service.dart';
 import '../services/plugin_sync_service.dart';
-import '../services/row_data_source.dart';
 import '../services/youtube_stream_resolver.dart';
 import '../utils/blocked_ratings.dart';
 import '../utils/bounded_concurrency.dart';
@@ -1464,12 +1463,10 @@ class PageMediaBarRepository extends MediaBarRepository {
   PageMediaBarRepository(
     super.client,
     super.prefs, {
-    this.parentId,
-    this.favoritesOnly = false,
+    required this.parentId,
   });
 
-  final String? parentId;
-  final bool favoritesOnly;
+  final String parentId;
 
   @override
   Future<MediaBarState> loadItems() async {
@@ -1479,65 +1476,29 @@ class PageMediaBarRepository extends MediaBarRepository {
     final limit =
         int.tryParse(_prefs.get(UserPreferences.mediaBarItemCount)) ?? 10;
     try {
-      var slides = await _load(limit, favorites: favoritesOnly);
-      // My List can be empty, or hold nothing with a banner. What's being
-      // watched stands in until it does.
-      if (slides.isEmpty && favoritesOnly) {
-        final ids = await _watchingIds();
-        if (ids.isNotEmpty) slides = await _load(limit, ids: ids);
-      }
+      final response = await _client.itemsApi
+          .getItems(
+            parentId: parentId,
+            includeItemTypes: const ['Movie', 'Series'],
+            recursive: true,
+            collapseBoxSetItems: false,
+            sortBy: 'Random',
+            limit: limit * 2,
+            fields: MediaBarRepository._baseFields,
+            enableTotalRecordCount: false,
+            enableImageTypes: MediaBarRepository._imageTypes,
+          )
+          .timeout(const Duration(seconds: 15));
+      final items = (response['Items'] as List? ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where(_usableFor(const {}))
+          .take(limit);
       // Without a title to show, the page starts at its rows.
-      if (slides.isEmpty) return const MediaBarDisabled();
-      return MediaBarReady(slides);
+      if (items.isEmpty) return const MediaBarDisabled();
+      return MediaBarReady([for (final item in items) _toSlideItem(item)]);
     } catch (e) {
       return MediaBarError(e);
     }
-  }
-
-  /// The shows and movies with something started, or an episode up next.
-  Future<List<String>> _watchingIds() async {
-    final source = RowDataSource(_client);
-    final (resume, nextUp) = await (
-      source.loadResume(_client.baseUrl),
-      source.loadNextUp(_client.baseUrl),
-    ).wait;
-    return {
-      for (final item in [
-        ..._prefs.filterContinueWatching(resume.items),
-        ..._prefs.filterNextUp(nextUp.items),
-      ])
-        if (item.seriesId case final series? when series.isNotEmpty)
-          series
-        else
-          item.id,
-    }.toList();
-  }
-
-  Future<List<MediaBarSlideItem>> _load(
-    int limit, {
-    bool favorites = false,
-    List<String>? ids,
-  }) async {
-    final response = await _client.itemsApi
-        .getItems(
-          parentId: parentId,
-          ids: ids,
-          isFavorite: favorites ? true : null,
-          includeItemTypes: const ['Movie', 'Series'],
-          recursive: true,
-          collapseBoxSetItems: false,
-          sortBy: 'Random',
-          limit: limit * 2,
-          fields: MediaBarRepository._baseFields,
-          enableTotalRecordCount: false,
-          enableImageTypes: MediaBarRepository._imageTypes,
-        )
-        .timeout(const Duration(seconds: 15));
-    final items = (response['Items'] as List? ?? const [])
-        .cast<Map<String, dynamic>>()
-        .where(_usableFor(const {}))
-        .take(limit);
-    return [for (final item in items) _toSlideItem(item)];
   }
 }
 
