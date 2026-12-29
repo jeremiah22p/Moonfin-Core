@@ -1266,7 +1266,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     final isMobile = PlatformDetection.useMobileUi;
     final rowHeight = toolbarHeight - vPad * 2;
     // A TV centers the tabs with search beside them, between the avatar and
-    // settings.
+    // the Dusk icon.
     if (_centersTabs) {
       return SizedBox(
         height: rowHeight,
@@ -1282,11 +1282,16 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                 alignment: AlignmentDirectional.centerStart,
                 child: _orderButton(order: 0, child: _buildAvatar()),
               ),
-            if (showClock)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _buildEnd(),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showClock) ...[_buildEnd(), const SizedBox(width: 18)],
+                  _buildMark(),
+                ],
               ),
+            ),
           ],
         ),
       );
@@ -2011,6 +2016,18 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
       ),
     );
   }
+
+  /// The app's icon. It's only there to be seen, so the remote skips it.
+  Widget _buildMark() => ClipRRect(
+    borderRadius: BorderRadius.circular(9),
+    child: Image.asset(
+      'assets/icons/app_icons/classic.png',
+      width: 36,
+      height: 36,
+      filterQuality: FilterQuality.medium,
+      excludeFromSemantics: true,
+    ),
+  );
 
   Widget _buildEnd() {
     final clockBehavior = _prefs.get(UserPreferences.clockBehavior);
