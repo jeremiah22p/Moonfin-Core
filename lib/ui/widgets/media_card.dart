@@ -470,6 +470,17 @@ class _MediaCardState extends State<MediaCard> with FocusStateMixin {
         ? (widget.externalIsFocused! || hovered)
         : (focused || hasNodeFocus);
     final showMarquee = hovered || effectiveFocused;
+    // On a TV the year, season or episode only shows on the card in use.
+    final hidesSubtitle =
+        PlatformDetection.isTV &&
+        !effectiveFocused &&
+        const {
+          'Movie',
+          'Series',
+          'Season',
+          'Episode',
+          'BoxSet',
+        }.contains(widget.itemType);
     final cardActive =
         widget.cardFocusExpansion &&
         (externallyDriven ? effectiveFocused : showFocusBorder);
@@ -521,20 +532,25 @@ class _MediaCardState extends State<MediaCard> with FocusStateMixin {
                 widget.subtitleWidget!,
               ] else if (widget.subtitle != null &&
                   widget.subtitle!.isNotEmpty)
-                SizedBox(
-                  height: subtitleLineHeight,
-                  width: cardWidth,
-                  child: showMarquee
-                      ? MarqueeText(
-                          text: widget.subtitle!,
-                          style: subtitleStyle,
-                        )
-                      : BidiText(
-                          widget.subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: subtitleStyle,
-                        ),
+                AnimatedOpacity(
+                  // It keeps its room, so nothing shifts as it comes and goes.
+                  opacity: hidesSubtitle ? 0 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  child: SizedBox(
+                    height: subtitleLineHeight,
+                    width: cardWidth,
+                    child: showMarquee
+                        ? MarqueeText(
+                            text: widget.subtitle!,
+                            style: subtitleStyle,
+                          )
+                        : BidiText(
+                            widget.subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: subtitleStyle,
+                          ),
+                  ),
                 ),
               if (widget.description != null)
                 SizedBox(

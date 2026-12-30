@@ -7339,17 +7339,12 @@ class HomeRowListState extends State<HomeRowList>
                 ctx,
                 opened,
                 focused,
-                // The poster's own text stays until the wide card's takes over.
-                textFade: opened < 0.5
-                    ? null
-                    : (text) => ListenableBuilder(
-                        listenable: glide,
-                        child: text,
-                        builder: (_, child) => Opacity(
-                          opacity: glide.textOpacity(idx),
-                          child: child,
-                        ),
-                      ),
+                textFade: (text) => ListenableBuilder(
+                  listenable: glide,
+                  child: text,
+                  builder: (_, child) =>
+                      Opacity(opacity: glide.textOpacity(idx), child: child),
+                ),
               ),
             );
           }
