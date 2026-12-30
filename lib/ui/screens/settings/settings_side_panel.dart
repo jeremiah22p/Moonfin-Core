@@ -715,11 +715,13 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         l10n.settingsGeneralSubtitle,
         () => const _GeneralScreen(),
       ),
-      _SettingsCategory(
-        l10n.appearance,
-        l10n.settingsAppearanceSubtitle,
-        () => const _AppearanceScreen(),
-      ),
+      // Dusk has one look, so a TV has nothing to pick here.
+      if (!_dusk)
+        _SettingsCategory(
+          l10n.appearance,
+          l10n.settingsAppearanceSubtitle,
+          () => const _AppearanceScreen(),
+        ),
       _SettingsCategory(
         l10n.playback,
         l10n.settingsPlaybackSubtitle,
@@ -1220,7 +1222,10 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
       },
       openThemeEditor: () => unawaited(_openThemeEditor(context)),
     );
-    final results = _filterSettingsIndex(index, _query);
+    final results = _filterSettingsIndex([
+      for (final entry in index)
+        if (!_dusk || entry.path.firstOrNull != l10n.appearance) entry,
+    ], _query);
     if (results.isEmpty) {
       return Center(
         child: Padding(
