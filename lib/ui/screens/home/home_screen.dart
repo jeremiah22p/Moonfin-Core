@@ -1103,7 +1103,7 @@ class HomeRowListState extends State<HomeRowList>
   static const _previewOpenTimeout = Duration(seconds: 10);
   static const _pinTransitionDistance = 96.0;
   static Duration get _previewStartDelay =>
-      Duration(milliseconds: usesTvRows ? 550 : 1200);
+      Duration(milliseconds: usesTvRows ? 1550 : 1200);
   // A TV moves from row to row at the pace its cards do.
   static Duration get _focusHandoffDuration =>
       navigationAnimationDuration * (usesTvRows ? 1.6 : 1.0);

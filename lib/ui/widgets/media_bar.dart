@@ -185,10 +185,11 @@ class _MediaBarState extends State<MediaBar>
     with WidgetsBindingObserver
     implements AudioOwnable {
   static const _openTimeout = Duration(seconds: 10);
-  // A bar that keeps its title over the trailer can start it almost at once.
-  // The others cover their text with it, so they leave time to read first.
+  // A bar that keeps its title over the trailer shows its picture for a moment
+  // while the trailer gets ready. The others cover their text with it, so they
+  // leave time to read first.
   Duration get _previewRevealDelay => _keepsTitleOverTrailer
-      ? const Duration(milliseconds: 250)
+      ? const Duration(milliseconds: 1250)
       : const Duration(seconds: 3);
   Duration get _trailerPrepareDebounce => _keepsTitleOverTrailer
       ? const Duration(milliseconds: 100)
