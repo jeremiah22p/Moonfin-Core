@@ -1266,7 +1266,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     final isMobile = PlatformDetection.useMobileUi;
     final rowHeight = toolbarHeight - vPad * 2;
     // A TV centers the tabs with search beside them, between the avatar and
-    // the Dusk icon.
+    // Atlas.
     if (_centersTabs) {
       return SizedBox(
         height: rowHeight,
@@ -1274,7 +1274,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
           alignment: Alignment.center,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 76),
               child: _buildCenter(),
             ),
             if (_showAvatar)
@@ -2017,16 +2017,15 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     );
   }
 
-  /// The app's icon. It's only there to be seen, so the remote skips it.
-  Widget _buildMark() => ClipRRect(
-    borderRadius: BorderRadius.circular(9),
-    child: Image.asset(
-      'assets/icons/app_icons/classic.png',
-      width: 36,
-      height: 36,
-      filterQuality: FilterQuality.medium,
-      excludeFromSemantics: true,
-    ),
+  /// Atlas, who keeps the whole sky up. He's only there to be seen, so the
+  /// remote skips him.
+  Widget _buildMark() => Image.asset(
+    'assets/icons/atlas_mark.png',
+    width: 64,
+    height: 32,
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
   );
 
   Widget _buildEnd() {
