@@ -52,6 +52,7 @@ import '../../../preference/home_section_config.dart';
 import '../../../preference/preference_constants.dart';
 import '../../../preference/user_preferences.dart';
 import '../../widgets/bidi_text.dart';
+import '../../widgets/dusk_glow.dart';
 import '../../widgets/dusk_opening.dart';
 import '../../widgets/exit_confirmation_dialog.dart';
 import '../../widgets/overlay_sheet.dart';
@@ -893,6 +894,7 @@ class HomeRowListState extends State<HomeRowList>
     }
   }
   Timer? _previewDelayTimer;
+  Timer? _previewWarmTimer;
   Timer? _previewFadeStop;
   Timer? _previewStopTimer;
   StreamSubscription<bool>? _mainPlaybackSub;
@@ -1102,11 +1104,12 @@ class HomeRowListState extends State<HomeRowList>
   static const _previewScrollThreshold = 150.0;
   static const _previewOpenTimeout = Duration(seconds: 10);
   static const _pinTransitionDistance = 96.0;
+  static const _previewWarmDelay = Duration(milliseconds: 600);
   static Duration get _previewStartDelay =>
       Duration(milliseconds: usesTvRows ? 1550 : 1200);
   // A TV moves from row to row at the pace its cards do.
   static Duration get _focusHandoffDuration =>
-      navigationAnimationDuration * (usesTvRows ? 1.6 : 1.0);
+      navigationAnimationDuration * (usesTvRows ? 1.3 : 1.0);
   // Ease out so the scroll starts moving as soon as the key is pressed. A TV's
   // longer move has room to ease in a little too.
   static Curve get _focusHandoffCurve =>
@@ -1938,7 +1941,12 @@ class HomeRowListState extends State<HomeRowList>
     }
 
     if (usesTvRows && previewMode == UserPreferences.mediaPreviewTrailer) {
-      unawaited(_warmSavedTrailer(item));
+      // Building the player takes long enough to stutter a row that's still
+      // moving, so it waits until the card has settled.
+      _previewWarmTimer?.cancel();
+      _previewWarmTimer = Timer(_previewWarmDelay, () {
+        if (mounted) unawaited(_warmSavedTrailer(item));
+      });
     }
 
     late final Timer thisTimer;
@@ -2000,6 +2008,8 @@ class HomeRowListState extends State<HomeRowList>
     bool releaseResources = false,
     bool updateUi = true,
   }) {
+    _previewWarmTimer?.cancel();
+    _previewWarmTimer = null;
     _previewDelayTimer?.cancel();
     _previewDelayTimer = null;
     _previewStopTimer?.cancel();
@@ -5692,6 +5702,10 @@ class HomeRowListState extends State<HomeRowList>
       },
       child: Stack(
         children: [
+        if (usesTvRows && includeMediaBar)
+          Positioned.fill(
+            child: DuskGlow(focusedRow: _activeFocusedRowNotifier),
+          ),
         // Back's return to the top focuses this, and it drops d-pad presses
         // until the scroll lands.
         Positioned(
@@ -6812,16 +6826,12 @@ class HomeRowListState extends State<HomeRowList>
         },
         itemBuilder: (ctx, item, idx, isFocused) {
           if (identical(item, _seeAllItem)) {
-            Widget seeAll({double? opened, bool? framed}) => _buildSeeAllCard(
+            Widget seeAll({bool? framed}) => _buildSeeAllCard(
               row: row,
               l10n: l10n,
-              width: opened != null
-                  ? firstCardWidth + (v2FocusedWidth - firstCardWidth) * opened
-                  : firstCardWidth,
-              aspectRatio: opened != null
-                  ? (firstCardWidth +
-                            (v2FocusedWidth - firstCardWidth) * opened) /
-                        v2ImageHeight
+              width: framed != null ? v2FocusedWidth : firstCardWidth,
+              aspectRatio: framed != null
+                  ? v2FocusedAspect
                   : isRowsV2
                   ? v2PortraitAspect
                   : aspectRatioForRowItem(row.items.first, row, rowImageType),
@@ -6836,13 +6846,15 @@ class HomeRowListState extends State<HomeRowList>
               index: idx,
               posterWidth: firstCardWidth,
               frameWidth: v2FocusedWidth,
+              imageHeight: v2ImageHeight,
+              outline: _frameOutline(focusColor),
               itemSpacing: itemSpacing,
               // The frame's cards keep to the top like the others do.
               poster: (_) =>
                   Align(alignment: Alignment.topLeft, child: seeAll()),
-              framed: (_, opened, focused) => Align(
+              framed: (_, settled, focused) => Align(
                 alignment: Alignment.topLeft,
-                child: seeAll(opened: opened, framed: focused),
+                child: seeAll(framed: focused && settled),
               ),
             );
           }
@@ -6855,12 +6867,14 @@ class HomeRowListState extends State<HomeRowList>
               InputModeTracker.of(ctx) == InputMode.pointer;
           // How far the card has grown, from 0 to 1, and whether it shows as
           // focused. Without a glide a card is only ever all or nothing.
-          // [still] keeps a trailer off it, and [textFade] fades its text.
+          // [still] keeps a trailer off it, [outlined] off leaves its outline
+          // to the row, and [textFade] fades its text.
           Widget buildCard(
             BuildContext ctx,
             double v2Open,
             bool v2Highlighted, {
             bool still = false,
+            bool outlined = true,
             Widget Function(Widget text)? textFade,
           }) {
           final effectiveV2Focused = v2Open >= 0.5;
@@ -7192,7 +7206,7 @@ class HomeRowListState extends State<HomeRowList>
                         : focusColor,
                     cardFocusExpansion: _modernSpacing(row) ? false : cardExpansion && !showPreviewVideo,
                     externalIsFocused: v2Highlighted,
-                    suppressImageFocusBorder: showPreviewVideo,
+                    suppressImageFocusBorder: showPreviewVideo || !outlined,
                     onHoverStart: () {
                       unawaited(
                         _revealAndScrollToPinnedInfo(fromMouseHover: true),
@@ -7333,12 +7347,15 @@ class HomeRowListState extends State<HomeRowList>
               index: idx,
               posterWidth: v2PortraitWidth,
               frameWidth: v2FocusedWidth,
+              imageHeight: v2ImageHeight,
+              outline: _frameOutline(focusColor),
               itemSpacing: itemSpacing,
               poster: (ctx) => buildCard(ctx, 0, false, still: true),
-              framed: (ctx, opened, focused) => buildCard(
+              framed: (ctx, settled, focused) => buildCard(
                 ctx,
-                opened,
+                1,
                 focused,
+                outlined: settled,
                 textFade: (text) => ListenableBuilder(
                   listenable: glide,
                   child: text,
@@ -7816,6 +7833,21 @@ class HomeRowListState extends State<HomeRowList>
             library.name,
             serverId: library.serverId,
           );
+  }
+
+  /// The ring a card draws around itself, for a frame that's still opening.
+  Decoration _frameOutline(Color focusColor) {
+    final borders = ThemeRegistry.active.borders;
+    return BoxDecoration(
+      borderRadius:
+          borders.cardRadius + AppRadius.circular(ModernFrameCard.outlineOutset),
+      border: Border.fromBorderSide(
+        borders.focusBorder.copyWith(
+          color: focusColor,
+          width: math.max(3.0, borders.focusBorder.width),
+        ),
+      ),
+    );
   }
 
   Widget _buildSeeAllCard({

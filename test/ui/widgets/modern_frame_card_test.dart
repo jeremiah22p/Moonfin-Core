@@ -48,6 +48,7 @@ void main() {
               index: index,
               posterWidth: _poster,
               frameWidth: _frame,
+              imageHeight: 60,
               itemSpacing: _gap,
               poster: (_) => SizedBox(key: ValueKey('poster-$index')),
               framed: (_, _, _) => SizedBox(key: ValueKey('frame-$index')),
@@ -65,6 +66,11 @@ void main() {
     expect(framed(0), findsNothing);
     expect(rect('poster-1').left, _poster + _gap);
     node.requestFocus();
+    // The wide card is uncovered at its full width rather than resized.
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(rect('frame-0').width, _frame);
+    expect(rect('poster-1').left, lessThan(_frame + _gap));
     await tester.pumpAndSettle();
     expect(rect('frame-0'), const Rect.fromLTWH(0, 0, _frame, 60));
     expect(rect('poster-1').left, _frame + _gap);

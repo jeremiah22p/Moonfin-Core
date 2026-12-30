@@ -223,6 +223,10 @@ class ModernGlideBuilder extends StatelessWidget {
 /// over the one before it, while the posters slide on behind. The two cards
 /// that share the frame each work out where it is from their own place in the
 /// row, and the later one paints on top.
+///
+/// Neither the poster nor the wide card is built again while things move. The
+/// frame uncovers the wide card as it opens instead of resizing it, since rows
+/// open while the page scrolls and a TV can't lay a card out every frame.
 class ModernFrameCard extends StatefulWidget {
   const ModernFrameCard({
     super.key,
@@ -230,44 +234,55 @@ class ModernFrameCard extends StatefulWidget {
     required this.index,
     required this.posterWidth,
     required this.frameWidth,
+    required this.imageHeight,
     required this.itemSpacing,
     required this.poster,
     required this.framed,
+    this.outline,
   });
 
   final RowGlide glide;
   final int index;
   final double posterWidth;
   final double frameWidth;
+
+  /// How tall the picture is, for the corners of an opening frame.
+  final double imageHeight;
   final double itemSpacing;
   final WidgetBuilder poster;
 
-  /// The card in the frame, how far the frame has opened, and whether the row
-  /// has focus.
-  final Widget Function(BuildContext context, double opened, bool focused)
+  /// The wide card, whether the frame is fully open, and whether the row has
+  /// focus. The card draws its own outline once the frame is open.
+  final Widget Function(BuildContext context, bool settled, bool focused)
   framed;
+
+  /// Drawn around the frame while it opens.
+  final Decoration? outline;
+
+  /// How far outside the picture [outline] sits.
+  static const outlineOutset = 5.0;
 
   @override
   State<ModernFrameCard> createState() => _ModernFrameCardState();
 }
 
 class _ModernFrameCardState extends State<ModernFrameCard> {
-  // Kept from frame to frame, so a move only shifts and fades them.
   late Widget _poster = _buildPoster();
-  ({double opened, bool focused, Widget child})? _framed;
+  ({bool settled, bool focused, Widget child})? _framed;
 
-  Widget _buildPoster() => Builder(builder: widget.poster);
+  Widget _buildPoster() =>
+      RepaintBoundary(child: Builder(builder: widget.poster));
 
-  Widget _framedCard(double opened, bool focused) {
+  Widget _framedCard(bool settled, bool focused) {
     final kept = _framed;
-    if (kept != null && kept.opened == opened && kept.focused == focused) {
+    if (kept != null && kept.settled == settled && kept.focused == focused) {
       return kept.child;
     }
     final build = widget.framed;
-    final child = Builder(
-      builder: (context) => build(context, opened, focused),
+    final child = RepaintBoundary(
+      child: Builder(builder: (context) => build(context, settled, focused)),
     );
-    _framed = (opened: opened, focused: focused, child: child);
+    _framed = (settled: settled, focused: focused, child: child);
     return child;
   }
 
@@ -292,45 +307,76 @@ class _ModernFrameCardState extends State<ModernFrameCard> {
       ),
       builder: (context, state) {
         final (distance, opened, focused) = state;
+        final settled = opened == 1;
         final growth = (widget.frameWidth - widget.posterWidth) * opened;
         final frameWidth = widget.posterWidth + growth;
         // How much of the frame is this card's.
         final open = opened > 0 ? 1 - distance.abs() : 0.0;
         final ahead = distance > 0;
+        final frameStart =
+            -distance *
+            (ahead ? frameWidth + widget.itemSpacing : posterStride);
+        // The poster gives way to the wide card as the frame opens over it.
+        final opening = distance == 0 && !settled;
         // What shows of the poster beside the frame.
         final from = ahead
             ? math.max(0.0, open * posterStride - widget.itemSpacing)
             : 0.0;
-        final to = ahead ? double.infinity : -distance * posterStride;
+        final to = ahead || opening
+            ? double.infinity
+            : -distance * posterStride;
         return SizedBox(
           width: widget.posterWidth + growth * open,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              PositionedDirectional(
-                start: ahead ? growth * open : 0,
-                top: 0,
-                bottom: 0,
-                width: widget.posterWidth,
-                child: ClipRect(
-                  clipBehavior: open > 0 ? Clip.hardEdge : Clip.none,
-                  clipper: _BesideFrame(from: from, to: to, rtl: rtl),
-                  child: _poster,
-                ),
-              ),
               if (open > 0)
                 PositionedDirectional(
-                  start:
-                      -distance *
-                      (ahead
-                          ? frameWidth + widget.itemSpacing
-                          : posterStride),
+                  key: const ValueKey('frame'),
+                  start: frameStart,
                   top: 0,
                   bottom: 0,
                   width: frameWidth,
                   child: Opacity(
                     opacity: ahead ? _smoothstep(0, 1, open) : 1,
-                    child: _framedCard(opened, focused),
+                    child: ClipPath(
+                      clipBehavior: settled ? Clip.none : Clip.antiAlias,
+                      clipper: _FrameOpening(widget.imageHeight),
+                      child: OverflowBox(
+                        alignment: AlignmentDirectional.topStart,
+                        minWidth: widget.frameWidth,
+                        maxWidth: widget.frameWidth,
+                        child: _framedCard(settled, focused),
+                      ),
+                    ),
+                  ),
+                ),
+              PositionedDirectional(
+                key: const ValueKey('poster'),
+                start: ahead ? growth * open : 0,
+                top: 0,
+                bottom: 0,
+                width: widget.posterWidth,
+                child: Opacity(
+                  opacity: opening ? modernPosterOpacity(opened) : 1,
+                  child: ClipRect(
+                    clipBehavior: open > 0 && !opening
+                        ? Clip.hardEdge
+                        : Clip.none,
+                    clipper: _BesideFrame(from: from, to: to, rtl: rtl),
+                    child: _poster,
+                  ),
+                ),
+              ),
+              if (open > 0 && !settled && focused && widget.outline != null)
+                PositionedDirectional(
+                  key: const ValueKey('outline'),
+                  start: frameStart - ModernFrameCard.outlineOutset,
+                  top: -ModernFrameCard.outlineOutset,
+                  width: frameWidth + 2 * ModernFrameCard.outlineOutset,
+                  height: widget.imageHeight + 2 * ModernFrameCard.outlineOutset,
+                  child: IgnorePointer(
+                    child: DecoratedBox(decoration: widget.outline!),
                   ),
                 ),
             ],
@@ -339,6 +385,27 @@ class _ModernFrameCardState extends State<ModernFrameCard> {
       },
     );
   }
+}
+
+/// What an opening frame shows of the wide card: its picture with rounded
+/// corners, and all of the text under it.
+class _FrameOpening extends CustomClipper<Path> {
+  const _FrameOpening(this.imageHeight);
+
+  final double imageHeight;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addRRect(
+      ThemeRegistry.active.borders.cardRadius.toRRect(
+        Rect.fromLTWH(0, 0, size.width, imageHeight),
+      ),
+    )
+    ..addRect(Rect.fromLTRB(0, imageHeight, size.width, size.height));
+
+  @override
+  bool shouldReclip(_FrameOpening oldClipper) =>
+      oldClipper.imageHeight != imageHeight;
 }
 
 /// The strip of a poster from [from] to [to] along the row.
