@@ -511,7 +511,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
       subtitle: l10n.requirePasswordWithToken,
       keywords: ['password'],
     ),
-    if (!PlatformDetection.isWeb) ...[
+    if (!PlatformDetection.isWeb && !usesTvRows) ...[
       account.leaf('pref_user_sort_by', l10n.settingsSortServersBy, keywords: [
         'server order',
       ]),

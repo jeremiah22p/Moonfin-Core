@@ -683,7 +683,14 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         ),
       ];
     }
+    final about = _SettingsCategory(
+      l10n.aboutTitle,
+      l10n.settingsAboutSubtitle,
+      () => const _AboutCategoryScreen(),
+      preview: false,
+    );
     return [
+      if (_dusk) about,
       if (showAdmin)
         _SettingsCategory(
           l10n.administration,
@@ -743,12 +750,7 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
           () => const _ServicesScreen(),
           preview: false,
         ),
-      _SettingsCategory(
-        l10n.aboutTitle,
-        l10n.settingsAboutSubtitle,
-        () => const _AboutCategoryScreen(),
-        preview: false,
-      ),
+      if (!_dusk) about,
     ];
   }
 
@@ -1224,7 +1226,10 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
     );
     final results = _filterSettingsIndex([
       for (final entry in index)
-        if (!_dusk || entry.path.firstOrNull != l10n.appearance) entry,
+        if (!_dusk ||
+            (entry.path.firstOrNull != l10n.appearance &&
+                !entry.path.contains(l10n.settingsSync)))
+          entry,
     ], _query);
     if (results.isEmpty) {
       return Center(

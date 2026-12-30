@@ -84,8 +84,9 @@ class _AccountScreen extends StatelessWidget {
             ],
           ),
           // Certificate trust is the browser's job on web, so this is
-          // native-only.
-          if (!PlatformDetection.isWeb) ...[
+          // native-only. Dusk has one server at home, with nothing to sort or
+          // trust.
+          if (!PlatformDetection.isWeb && !usesTvRows) ...[
             _SectionHeader(l10n.settingsServersSection),
             adaptiveListSection(
               children: [
@@ -117,8 +118,9 @@ class _AccountScreen extends StatelessWidget {
             ),
           ],
           // Settings sync is the Moonfin plugin's. Not offered when no
-          // signed-in server could have it (all Silo, say).
-          if (moonfinPluginOnAnySignedInServer())
+          // signed-in server could have it (all Silo, say). It stays on for
+          // Dusk, which gets its setup through it.
+          if (!usesTvRows && moonfinPluginOnAnySignedInServer())
             adaptiveListSection(
               children: [
                 _TvSettingsListTile(
