@@ -86,7 +86,10 @@ void main() {
 
   tearDown(() => GetIt.instance.reset());
 
-  MediaBarViewModel create({MdbListRepository? mdbList}) {
+  MediaBarViewModel create({
+    MdbListRepository? mdbList,
+    bool oneTitle = false,
+  }) {
     final client = _Client();
     when(() => client.baseUrl).thenReturn('http://server');
     when(() => client.userId).thenReturn('user');
@@ -96,6 +99,7 @@ void main() {
       prefs,
       client,
       cache: cache,
+      oneTitle: oneTitle,
     );
   }
 
@@ -127,6 +131,56 @@ void main() {
     expect(viewModel.items.single.itemId, 'cached');
     expect(loads, hasLength(1));
     viewModel.dispose();
+  });
+
+  group('with one title at a time', () {
+    MediaBarSlideItem title(String id) =>
+        MediaBarSlideItem(itemId: id, serverId: 'server', title: id);
+    final all = [title('a'), title('b'), title('c')];
+
+    Future<MediaBarViewModel> start() async {
+      final viewModel = create(oneTitle: true);
+      unawaited(viewModel.load());
+      await pumpEventQueue();
+      loads.removeLast().complete(MediaBarReady([...all]));
+      await pumpEventQueue();
+      return viewModel;
+    }
+
+    test('every start shows the next one, and all before any again', () async {
+      final shown = <String>[];
+      for (var i = 0; i < 4; i++) {
+        final viewModel = await start();
+        shown.add(viewModel.items.single.itemId);
+        viewModel.dispose();
+      }
+      expect(shown, ['a', 'b', 'c', 'a']);
+    });
+
+    test('coming back moves on, and a refresh does not', () async {
+      final viewModel = await start();
+      expect(viewModel.items.single.itemId, 'a');
+      viewModel.showNext();
+      expect(viewModel.items.single.itemId, 'b');
+
+      unawaited(viewModel.load(force: true));
+      loads.removeLast().complete(MediaBarReady([...all.reversed]));
+      await pumpEventQueue();
+      expect(viewModel.items.single.itemId, 'b');
+
+      viewModel.showNext();
+      expect(viewModel.items.single.itemId, 'c');
+      viewModel.dispose();
+    });
+
+    test('a title that is gone gives way to one that is not', () async {
+      final viewModel = await start();
+      unawaited(viewModel.load(force: true));
+      loads.removeLast().complete(MediaBarReady([title('b'), title('c')]));
+      await pumpEventQueue();
+      expect(viewModel.items.single.itemId, 'b');
+      viewModel.dispose();
+    });
   });
 
   test('a random draw waits for the next start instead of swapping', () async {

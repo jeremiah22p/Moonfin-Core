@@ -395,6 +395,8 @@ class _HomeShellState extends State<_HomeShell>
     if (state == AppLifecycleState.resumed) {
       final awaySince = _awaySince;
       _awaySince = null;
+      // A TV's banner holds one title, and a new one each time you're back.
+      if (awaySince != null) _viewModel.mediaBarViewModel.showNext();
       if (awaySince != null &&
           DateTime.now().difference(awaySince) >= _fullRefreshAfterAway) {
         _viewModel.refresh(preserveExisting: true);
@@ -653,7 +655,10 @@ class _HomeShellState extends State<_HomeShell>
             pinTopToolbar: usesTvRows,
             child: QuickReturnWrapper(
               isAtStart: _isScrolledToTopNotifier,
-              onReturn: () => _contentRowsKey.currentState?.returnToTop(),
+              backGoesToMenu: usesTvRows,
+              onReturn: () => _contentRowsKey.currentState?.returnToTop(
+                toMenu: usesTvRows,
+              ),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -4489,7 +4494,9 @@ class HomeRowListState extends State<HomeRowList>
     widget.isScrolledToTopNotifier.value = atStart;
   }
 
-  void returnToTop() {
+  /// Scrolls back up. Focus goes to the first thing there, or past it to the
+  /// tabs with [toMenu].
+  void returnToTop({bool toMenu = false}) {
     _returnScrollRowId = null;
     // A row step still queued would start its own scroll and cut this one
     // short.
@@ -4509,6 +4516,11 @@ class HomeRowListState extends State<HomeRowList>
     final hadRowFocus = _homeContentHasRealFocus() ||
         _returnHoldFocusNode.hasPrimaryFocus;
     _activeFocusedRowIndex = null;
+    if (toMenu) {
+      _requestFocusToNavbar();
+      _updateIsScrolledToTop();
+      return;
+    }
     final focusTop = hadRowFocus ? _topOfRowsFocuser() : null;
     if (focusTop != null) {
       focusTop();

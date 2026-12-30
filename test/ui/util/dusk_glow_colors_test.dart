@@ -28,8 +28,8 @@ void main() {
     final [main, other] = [for (final c in colors) HSLColor.fromColor(c)];
     expect(main.hue, closeTo(210, 5));
     expect(other.hue, closeTo(14, 5));
-    expect(main.lightness, closeTo(0.15, 0.02));
-    expect(other.lightness, closeTo(0.15, 0.02));
+    expect(main.lightness, closeTo(0.185, 0.02));
+    expect(other.lightness, closeTo(0.185, 0.02));
   });
 
   test('a gray picture leaves the background alone', () {

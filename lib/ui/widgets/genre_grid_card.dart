@@ -58,6 +58,7 @@ class GenreGridCard extends StatefulWidget {
   final bool centerTitle;
   final Color? focusColor;
   final bool cardFocusExpansion;
+  final FocusNode? focusNode;
 
   const GenreGridCard({
     super.key,
@@ -68,6 +69,7 @@ class GenreGridCard extends StatefulWidget {
     this.centerTitle = false,
     this.focusColor,
     this.cardFocusExpansion = true,
+    this.focusNode,
   });
 
   @override
@@ -117,6 +119,7 @@ class _GenreGridCardState extends State<GenreGridCard> with FocusStateMixin {
       },
       onExit: (_) => setHovered(false),
       child: Focus(
+        focusNode: widget.focusNode,
         onFocusChange: (focused) {
           setFocused(focused);
           if (focused) widget.onHighlight?.call();

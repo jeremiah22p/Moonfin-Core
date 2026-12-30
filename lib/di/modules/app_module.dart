@@ -72,6 +72,7 @@ import '../../ui/screensaver/screensaver_controller.dart';
 import '../../ui/screens/home/home_view_model.dart';
 import '../../ui/screens/setup/setup_wizard_gate.dart';
 import '../../ui/widgets/finished_download_dialog.dart';
+import '../../util/platform_detection.dart';
 import '../../watch_party/silo_watch_party_manager.dart';
 import '../../watch_party/watch_party_rooms_service.dart';
 
@@ -392,6 +393,7 @@ void _registerUserScopedSingletons() {
       _getIt<MdbListRepository>(),
       _getIt<UserPreferences>(),
       _getIt<MediaServerClient>(),
+      oneTitle: PlatformDetection.isTV && !PlatformDetection.useMobileUi,
     ),
   );
   _getIt.registerLazySingleton(

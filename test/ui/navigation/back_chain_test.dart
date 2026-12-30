@@ -13,6 +13,23 @@ void main() {
       expect(nextBackStep(const BackState(), key), BackStep.leaveApp);
     });
 
+    test('a page behind the tabs goes up to them before leaving', () {
+      const page = BackState(isTV: true, menuPage: true, stackless: true);
+      const tabs = BackState(
+        isTV: true,
+        menuPage: true,
+        menuFocused: true,
+        stackless: true,
+      );
+      for (final press in [popRoute, key]) {
+        expect(nextBackStep(page, press), BackStep.focusMenu);
+        expect(nextBackStep(tabs, press), BackStep.leaveApp);
+      }
+      // popRoute follows this one and does the work.
+      expect(nextBackStep(page, androidGoBack), BackStep.swallow);
+      expect(nextBackStep(tabs, remote), BackStep.swallow);
+    });
+
     test('in-place closers come before the route, in order', () {
       const all = BackState(
         isTV: true,

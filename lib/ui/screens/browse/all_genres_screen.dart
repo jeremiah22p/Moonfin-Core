@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moonfin_design/moonfin_design.dart';
@@ -17,16 +18,17 @@ import '../../../util/artwork_request_size.dart';
 import '../../../util/platform_detection.dart';
 import '../../../util/safe_side_padding.dart';
 import '../../navigation/destinations.dart';
-import '../../util/dusk_labels.dart';
 import '../../widgets/focus/focusable_toolbar_button.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 import '../../widgets/genre_grid_card.dart';
 import '../../widgets/modern_row.dart' show usesTvRows;
+import '../../widgets/navigation_layout.dart';
 import '../../widgets/overlay_sheet.dart';
 import '../../widgets/poster_size_settings_dialog.dart';
 import '../../widgets/focus/context_menu_sheet.dart';
 import '../../widgets/quick_return_wrapper.dart';
 import '../../widgets/skeleton/skeleton_library_grid.dart';
+import '../../widgets/top_toolbar.dart';
 import '../../../l10n/app_localizations.dart';
 import 'browse_backdrop.dart';
 
@@ -62,6 +64,7 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
   final _prefs = GetIt.instance<UserPreferences>();
   final _scrollController = ScrollController();
   final _backdrop = BrowseBackdropController();
+  final _firstCardFocus = FocusNode(debugLabel: 'CategoriesFirstCard');
   bool _disposed = false;
 
   ImageType get _imageType => _prefs.get(UserPreferences.allGenresImageType);
@@ -105,6 +108,7 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
     _backdrop.dispose();
     _prefs.removeListener(_onChanged);
     _scrollController.dispose();
+    _firstCardFocus.dispose();
     super.dispose();
   }
 
@@ -415,29 +419,52 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RequestInitialFocus(
-        child: QuickReturnWrapper(
-          scrollController: _scrollController,
-          child: _buildContent(context),
-        ),
-      );
+  Widget build(BuildContext context) => RequestInitialFocus(
+    // On a TV the tabs are there first, and the page waits for its cards.
+    targetNode: usesTvRows ? _firstCardFocus : null,
+    child: QuickReturnWrapper(
+      scrollController: _scrollController,
+      backGoesToMenu: usesTvRows,
+      onReturn: usesTvRows ? NavigationLayout.focusNavbar : null,
+      child: _buildContent(context),
+    ),
+  );
 
   Widget _buildContent(BuildContext context) {
     final isMobile = _isCompact(context);
     final desktopScale = _desktopUiScaleFactor();
     final hideBackdrops = _prefs.get(UserPreferences.hideBackdropsInLibraries);
+    final backdrop = Positioned.fill(
+      child: BrowseBackdrop(
+        url: _backdrop,
+        enabled: !isMobile && !hideBackdrops,
+        shadeAlpha: 140,
+      ),
+    );
+    if (usesTvRows) {
+      return Scaffold(
+        backgroundColor: _navyBackground,
+        body: NavigationLayout(
+          activeRoute: Destinations.allGenres,
+          showBackButton: true,
+          pinTopToolbar: true,
+          child: Stack(
+            children: [
+              backdrop,
+              Positioned.fill(
+                top: TopToolbar.baseHeightFor(context),
+                child: _buildBody(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: _navyBackground,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: BrowseBackdrop(
-              url: _backdrop,
-              enabled: !isMobile && !hideBackdrops,
-              shadeAlpha: 140,
-            ),
-          ),
+          backdrop,
           Column(
             children: [
               Padding(
@@ -451,12 +478,8 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment: PlatformDetection.isTV
-                      ? MainAxisAlignment.start
-                      : MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // A remote has Back for this, and the cards for the rest.
-                    if (!PlatformDetection.isTV) ...[
                     FocusableToolbarButton(
                       icon: Icons.home,
                       size: 42 * desktopScale,
@@ -473,16 +496,11 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                       onTap: _showSettingsDialog,
                     ),
                     SizedBox(width: 12 * desktopScale),
-                    ],
                     Text(
-                      PlatformDetection.isTV
-                          ? DuskLabels.categories
-                          : AppLocalizations.of(context).allGenres,
+                      AppLocalizations.of(context).allGenres,
                       style: TextStyle(
                         fontSize: 26 * desktopScale,
-                        fontWeight: PlatformDetection.isTV
-                            ? FontWeight.w700
-                            : FontWeight.w300,
+                        fontWeight: FontWeight.w300,
                         color: AppColorScheme.onSurface,
                       ),
                     ),
@@ -547,8 +565,9 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
           itemCount: _genres.length,
           itemBuilder: (context, index) {
             final genre = _genres[index];
-            return GenreGridCard(
+            final card = GenreGridCard(
               genre: genre,
+              focusNode: index == 0 && usesTvRows ? _firstCardFocus : null,
               cardFocusExpansion: _prefs.get(
                 UserPreferences.cardFocusExpansion,
               ),
@@ -576,6 +595,19 @@ class _AllGenresScreenState extends State<AllGenresScreen> {
                       final url = genre.backdropUrl ?? genre.imageUrl;
                       if (url != null) _backdrop.showUrl(url);
                     },
+            );
+            if (!usesTvRows || index >= crossAxisCount) return card;
+            // Up from the first line of cards goes to the tabs.
+            return Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: (_, event) =>
+                  event is! KeyUpEvent &&
+                      event.logicalKey == LogicalKeyboardKey.arrowUp &&
+                      NavigationLayout.focusNavbar()
+                  ? KeyEventResult.handled
+                  : KeyEventResult.ignored,
+              child: card,
             );
           },
         );

@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../util/platform_detection.dart';
 import '../navigation/route_lifecycle_observer.dart';
 import 'bottom_nav/bottom_navbar.dart';
+import 'navigation_layout.dart';
 import 'overlay_sheet.dart';
 
 const _kScrolledAwayThreshold = 20.0;
@@ -34,6 +35,7 @@ class QuickReturnWrapper extends StatefulWidget {
     this.onReturn,
     this.hideNavbar = false,
     this.onToggleNavbar,
+    this.backGoesToMenu = false,
   }) : assert(
          scrollController != null || isAtStart != null,
          'Give it a controller to watch or a notifier telling it where it is.',
@@ -60,6 +62,10 @@ class QuickReturnWrapper extends StatefulWidget {
   /// when it is back. Never called on TV, where focus could still land on
   /// the hidden navbar.
   final ValueChanged<bool>? onToggleNavbar;
+
+  /// For a page whose [onReturn] hands focus to the menu. Once it's there,
+  /// Back is done with the page and leaves this alone.
+  final bool backGoesToMenu;
 
   @override
   State<QuickReturnWrapper> createState() => _QuickReturnWrapperState();
@@ -141,7 +147,7 @@ class _QuickReturnWrapperState extends State<QuickReturnWrapper>
     if (wanted && !_interceptorRegistered) {
       InlineBackInterceptor.push(
         _returnFromBack,
-        wouldHandle: () => !(widget.topFocusNode?.hasFocus ?? false),
+        wouldHandle: () => !_hasReturned,
       );
       _interceptorRegistered = true;
     } else if (!wanted) {
@@ -164,10 +170,14 @@ class _QuickReturnWrapperState extends State<QuickReturnWrapper>
   /// Back leaves from there even if the offset hasn't settled under the
   /// threshold.
   bool _returnFromBack() {
-    if (widget.topFocusNode?.hasFocus ?? false) return false;
+    if (_hasReturned) return false;
     _returnToStart();
     return true;
   }
+
+  bool get _hasReturned =>
+      (widget.topFocusNode?.hasFocus ?? false) ||
+      (widget.backGoesToMenu && NavigationLayout.chromeHasFocus);
 
   void _updateScrollState() {
     if (!mounted) return;

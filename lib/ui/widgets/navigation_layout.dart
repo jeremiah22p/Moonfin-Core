@@ -64,6 +64,10 @@ class NavigationLayout extends StatefulWidget {
   /// in the rail and popping it open before anything has loaded.
   static final Set<FocusNode> chromeFocusRoots = <FocusNode>{};
 
+  /// Whether the toolbar or sidebar has the remote.
+  static bool get chromeHasFocus =>
+      chromeFocusRoots.any((root) => root.hasFocus);
+
   static final focusNavbarNotifier = ValueNotifier<VoidCallback?>(null);
   static final focusNavbarAvatarNotifier = ValueNotifier<VoidCallback?>(null);
 

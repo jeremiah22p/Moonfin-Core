@@ -10,9 +10,15 @@ import '../models/media_bar_slide_item.dart';
 /// while the bar loads in the background. One slot, so another server, user
 /// or bar setting reads as a miss. Never throws to the caller.
 class MediaBarCacheStore {
-  static const _fileName = 'media_bar_cache.json';
+  /// A bar with a [fileName] of its own doesn't push out what another saved.
+  MediaBarCacheStore({
+    String fileName = 'media_bar_cache.json',
+    Duration maxAge = const Duration(days: 3),
+  }) : _fileName = fileName,
+       _maxAge = maxAge;
 
-  static const _maxAge = Duration(days: 3);
+  final String _fileName;
+  final Duration _maxAge;
 
   /// Stands in for the access token in the file, so the art URLs that carry
   /// one don't leave it on disk.

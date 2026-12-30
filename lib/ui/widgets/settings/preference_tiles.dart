@@ -12,6 +12,7 @@ import '../../../util/focus/dpad_keys.dart';
 import '../../../util/focus/input_mode_tracker.dart';
 import '../adaptive/adaptive_icons.dart';
 import '../adaptive/sf_symbol.dart';
+import '../modern_row.dart' show usesTvRows;
 import '../overlay_sheet.dart';
 import 'multi_select_dialog.dart';
 import 'preference_binding.dart';
@@ -68,6 +69,9 @@ const TextStyle _kSettingsSubtitleTextStyle = TextStyle(fontSize: 12);
 const TextStyle _kSettingsDescriptionTextStyle = TextStyle(fontSize: 11);
 const double _kSettingsTileRadius = 16;
 const double _kSettingsIconShellSize = 44;
+
+/// A TV shows the icon by itself, without a box around it.
+const double _kPlainIconWidth = 28;
 const EdgeInsets _kSettingsTileContentPadding = EdgeInsets.symmetric(
   horizontal: 16,
   vertical: 8,
@@ -119,6 +123,18 @@ Widget buildSettingsLeadingIconShell(
       ),
     );
   }
+  if (usesTvRows) {
+    return SizedBox(
+      width: _kPlainIconWidth,
+      height: _kPlainIconWidth,
+      child: Center(
+        child: IconTheme(
+          data: IconThemeData(size: 22, color: iconColor),
+          child: icon,
+        ),
+      ),
+    );
+  }
   final borderTokens = ThemeRegistry.active.borders;
   final glyph = icon is Icon ? icon.icon : null;
   final leadingChild = PlatformDetection.isAppleTV && glyph != null
@@ -159,6 +175,8 @@ EdgeInsets _settingsTileOuterPadding(BuildContext context) {
   if (inDialog) {
     return const EdgeInsets.symmetric(vertical: 2);
   }
+  // Plain rows sit close together, since nothing is drawn between them.
+  if (usesTvRows) return const EdgeInsets.symmetric(horizontal: 12, vertical: 1);
   return const EdgeInsets.fromLTRB(12, 4, 12, 4);
 }
 
@@ -191,6 +209,12 @@ BoxDecoration _settingsTileDecoration(
           ? AppColorScheme.accent.withValues(alpha: 0.38)
           : AppColorScheme.surfaceVariant,
       borderRadius: AppRadius.circular(12),
+    );
+  }
+  if (usesTvRows) {
+    return BoxDecoration(
+      color: focused ? AppColorScheme.buttonFocused : null,
+      borderRadius: AppRadius.circular(10),
     );
   }
   final colorScheme = Theme.of(context).colorScheme;
@@ -241,6 +265,24 @@ Widget buildSettingsSelectionBubble(
     120.0,
     280.0,
   );
+  if (usesTvRows) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+      child: Text(
+        label,
+        textAlign: TextAlign.end,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: invert
+              ? AppColors.black.withValues(alpha: 0.6)
+              : colorScheme.onSurface.withValues(alpha: 0.6),
+          fontWeight: FontWeight.w500,
+          fontSize: 13,
+        ),
+      ),
+    );
+  }
   return Container(
     constraints: BoxConstraints(maxWidth: maxBubbleWidth),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -319,7 +361,9 @@ class SettingsListTypography extends StatelessWidget {
               theme.textTheme.bodySmall?.merge(_kSettingsSubtitleTextStyle) ??
               _kSettingsSubtitleTextStyle,
           contentPadding: _kSettingsTileContentPadding,
-          minLeadingWidth: _kSettingsIconShellSize,
+          minLeadingWidth: usesTvRows
+              ? _kPlainIconWidth
+              : _kSettingsIconShellSize,
           horizontalTitleGap: 14,
         ),
         child: child,

@@ -41,7 +41,7 @@ List<Color> duskGlowColors(Uint8List rgba) {
     1,
     (hues[bin] / weight[bin] + turn) % 360,
     (saturations[bin] / weight[bin]).clamp(0.35, 0.6),
-    0.15,
+    0.185,
   ).toColor();
 
   final main = ranked.first;

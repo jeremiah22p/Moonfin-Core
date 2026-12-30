@@ -24,6 +24,14 @@ class MediaBarViewModel extends ChangeNotifier {
   final MediaServerClient _client;
   final MediaBarCacheStore _cache;
 
+  /// Holds one title at a time instead of a set to page through. The next one
+  /// comes with [showNext].
+  final bool _oneTitle;
+
+  /// With [_oneTitle], every title in the order they'll be shown. The one on
+  /// screen is last, so it comes around again after all the others.
+  List<MediaBarSlideItem> _queue = const [];
+
   /// Keeps another page's saved slides apart from Home's.
   final String _cacheScope;
 
@@ -106,7 +114,9 @@ class MediaBarViewModel extends ChangeNotifier {
     this._client, {
     MediaBarCacheStore? cache,
     String cacheScope = '',
-  }) : _cache = cache ?? MediaBarCacheStore(),
+    bool oneTitle = false,
+  }) : _oneTitle = oneTitle,
+       _cache = cache ?? _defaultCache(cacheScope, oneTitle: oneTitle),
        _cacheScope = cacheScope {
     _lastMode = UserPreferences.normalizeMediaBarMode(
       _prefs.effectiveMediaBarMode,
@@ -122,6 +132,20 @@ class MediaBarViewModel extends ChangeNotifier {
       _sync!.addListener(_onPluginChanged);
     }
   }
+
+  static MediaBarCacheStore _defaultCache(
+    String scope, {
+    required bool oneTitle,
+  }) => oneTitle
+      // Kept long enough to know what was up last time after a break, and in
+      // a file per kind of page so a library doesn't lose Home's place.
+      ? MediaBarCacheStore(
+          fileName: scope.isEmpty
+              ? 'media_bar_cache.json'
+              : 'media_bar_page_cache.json',
+          maxAge: const Duration(days: 30),
+        )
+      : MediaBarCacheStore();
 
   // The bar can load before Moonbase answers its ping, and picked outside
   // lists need Moonbase, so they get another go once it does.
@@ -232,17 +256,34 @@ class MediaBarViewModel extends ChangeNotifier {
         if (cached != null &&
             loadGeneration == _loadGeneration &&
             _state is MediaBarLoading) {
-          previousReady = MediaBarReady(cached);
-          _state = previousReady;
           fromCache = true;
-          notifyListeners();
-          _keepLookupsFor(cached);
-          _loadRatings(cached);
+          if (_oneTitle) {
+            _present(cached.first, cached);
+            previousReady = MediaBarReady([cached.first]);
+            unawaited(_saveForNextStart(cacheKey, _queue));
+          } else {
+            previousReady = MediaBarReady(cached);
+            _state = previousReady;
+            notifyListeners();
+            _keepLookupsFor(cached);
+            _loadRatings(cached);
+          }
         }
       }
 
       final nextState = await fresh;
       if (loadGeneration != _loadGeneration || _reloadAfterLoad) return;
+
+      if (_oneTitle && nextState is MediaBarReady) {
+        _presentFresh(
+          nextState.items,
+          cacheKey,
+          // What's up now stays up, unless it was replaced on purpose.
+          showing: _showing ?? previousReady?.items.firstOrNull,
+          mayBeLeftOut: fromCache && _isRandomSource,
+        );
+        return;
+      }
 
       // A new random draw would swap the slide out from under the viewer, so
       // it waits on disk for the next start instead.
@@ -273,6 +314,62 @@ class MediaBarViewModel extends ChangeNotifier {
         load(force: true);
       }
     }
+  }
+
+  MediaBarSlideItem? get _showing => items.firstOrNull;
+
+  /// Puts [item] up on its own and sends it to the back of [all].
+  void _present(MediaBarSlideItem item, List<MediaBarSlideItem> all) {
+    _queue = [
+      for (final other in all)
+        if (other.itemId != item.itemId) other,
+      item,
+    ];
+    _state = MediaBarReady([item]);
+    notifyListeners();
+    _keepLookupsFor([item]);
+    _loadRatings([item]);
+  }
+
+  /// Takes in a new load without changing the title on screen, unless it isn't
+  /// one of the titles anymore. [mayBeLeftOut] is for a random draw, which can
+  /// miss a title that's still there.
+  void _presentFresh(
+    List<MediaBarSlideItem> fresh,
+    String cacheKey, {
+    required MediaBarSlideItem? showing,
+    required bool mayBeLeftOut,
+  }) {
+    if (fresh.isEmpty) {
+      _queue = const [];
+      _state = const MediaBarReady([]);
+      notifyListeners();
+      return;
+    }
+    final same = showing == null
+        ? null
+        : fresh.where((item) => item.itemId == showing.itemId).firstOrNull ??
+              (mayBeLeftOut ? showing : null);
+    if (same != null && _state is MediaBarReady) {
+      // New titles go next. The rest keep their turn, so a random draw still
+      // goes through all of them before one comes back.
+      final byId = {for (final item in fresh) item.itemId: item}
+        ..remove(same.itemId);
+      final waiting = [
+        for (final item in _queue) ?byId.remove(item.itemId),
+      ];
+      _queue = [...byId.values, ...waiting, same];
+    } else {
+      _present(same ?? fresh.first, fresh);
+    }
+    unawaited(_saveForNextStart(cacheKey, _queue));
+  }
+
+  /// Moves on to the next title, for each time someone comes back to the app.
+  void showNext() {
+    if (!_oneTitle || _state is! MediaBarReady || _queue.length < 2) return;
+    _present(_queue.first, _queue);
+    unawaited(_saveForNextStart(_cacheKey(), _queue));
   }
 
   bool get _isRandomSource =>
@@ -323,6 +420,18 @@ class MediaBarViewModel extends ChangeNotifier {
   ) async {
     try {
       final labeled = await _withNewReleases(items);
+      if (_oneTitle) {
+        // Another title went up while the labels loaded, and saved its own.
+        if (!identical(items, _queue)) return;
+        _queue = labeled;
+        final state = _state;
+        if (state is MediaBarReady &&
+            !identical(state.items.first, labeled.last) &&
+            state.items.first.itemId == labeled.last.itemId) {
+          _state = MediaBarReady([labeled.last], labelsOnly: true);
+          notifyListeners();
+        }
+      }
       await _cache.write(cacheKey, labeled, _client.accessToken);
       final first = labeled.first;
       // The next start opens on this slide, so its art is fetched to disk now

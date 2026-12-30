@@ -52,6 +52,8 @@ import '../../../util/app_distribution.dart';
 import '../../../util/pin_code_util.dart';
 import '../../../util/personal_rating_intervals.dart';
 import '../../../util/signed_in_server_features.dart';
+import '../../widgets/dusk_night.dart';
+import '../../widgets/modern_row.dart' show usesTvRows;
 import '../../widgets/pin_entry_dialog.dart';
 import '../../widgets/scroll_gutter.dart';
 import '../../widgets/kids_ask_dialog.dart';
@@ -337,6 +339,9 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
 
   bool get _tv => PlatformDetection.useLeanbackUi;
   bool get _phone => PlatformDetection.useMobileUi;
+
+  /// Dusk's evening sky, on the TV this app is made for.
+  bool get _dusk => usesTvRows;
 
   /// Turns Kids Mode off once the PIN checks out. The PIN is the whole
   /// boundary, so a missing one leaves the mode on rather than opening it up.
@@ -793,6 +798,7 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         onChanged: _selectCategory,
         focusNode: _pillFocus,
         overFlatColor: true,
+        quietUntilFocused: _dusk,
         alignment: _phone ? Alignment.centerLeft : Alignment.center,
         onVerticalNavigation: (isUp) {
           if (isUp || _phone) return false;
@@ -895,6 +901,11 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
               ),
               const SizedBox(width: 8),
             ],
+            if (_dusk) ...[
+              const SizedBox(width: 4),
+              const DuskHeadingStar(),
+              const SizedBox(width: 14),
+            ],
             Text(
               l10n.settings,
               style: TextStyle(
@@ -922,9 +933,11 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
       ),
     );
 
-    return Material(
+    final page = Material(
       // Solid, so the GPU can skip everything behind it.
-      color: AppColorScheme.background.withValues(alpha: 1),
+      color: _dusk
+          ? Colors.transparent
+          : AppColorScheme.background.withValues(alpha: 1),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(32, 20, 32, 24),
@@ -942,7 +955,9 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
                       child: ClipRRect(
                         borderRadius: AppRadius.circular(20),
                         child: ColoredBox(
-                          color: AppColorScheme.surface,
+                          color: _dusk
+                              ? DuskNight.panel
+                              : AppColorScheme.surface,
                           child: list,
                         ),
                       ),
@@ -963,7 +978,38 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         ),
       ),
     );
+    if (!_dusk) return page;
+    return Theme(
+      data: _nightTheme(Theme.of(context)),
+      child: DuskNightSky(child: RepaintBoundary(child: page)),
+    );
   }
+
+  /// The app's theme with its flat grays traded for the night's blues, which
+  /// every page and picker opened from here takes on.
+  static ThemeData _nightTheme(ThemeData theme) => theme.copyWith(
+    scaffoldBackgroundColor: DuskNight.panel,
+    canvasColor: DuskNight.raised,
+    colorScheme: theme.colorScheme.copyWith(
+      surface: DuskNight.panel,
+      surfaceContainerLow: DuskNight.raised,
+      surfaceContainer: DuskNight.raised,
+      surfaceContainerHigh: DuskNight.raised,
+    ),
+    appBarTheme: theme.appBarTheme.copyWith(
+      backgroundColor: DuskNight.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+    ),
+    dialogTheme: theme.dialogTheme.copyWith(
+      backgroundColor: DuskNight.raised,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: DuskNight.line),
+      ),
+    ),
+  );
 
   /// The live preview with the focused setting's description under it.
   ///
@@ -983,7 +1029,7 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
       height: height,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       decoration: BoxDecoration(
-        color: AppColorScheme.surface,
+        color: _dusk ? DuskNight.panel : AppColorScheme.surface,
         borderRadius: AppRadius.circular(18),
       ),
       child: SingleChildScrollView(

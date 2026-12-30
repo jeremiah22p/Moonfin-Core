@@ -458,6 +458,10 @@ class Destinations {
       path == liveTvPlayer ||
       path.startsWith('/game-player/');
 
+  /// Whether [path] is behind one of the tabs along the top of a TV.
+  static bool isTvTab(String path) =>
+      path == home || path == allGenres || path == allFavorites;
+
   /// The video player turns Escape into leaving fullscreen and the game player
   /// turns it into its own overlay, so both need the global handlers to stand
   /// aside. Every other playback screen relies on being popped from there, so

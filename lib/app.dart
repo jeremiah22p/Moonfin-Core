@@ -80,6 +80,8 @@ import 'util/idiom/app_ui_idiom.dart';
 import 'util/idiom/glass_capability.dart';
 import 'util/platform_detection.dart';
 import 'util/tv_ui_scale.dart';
+import 'ui/widgets/modern_row.dart' show usesTvRows;
+import 'ui/widgets/navigation_layout.dart';
 import 'ui/widgets/overlay_sheet.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'util/focus/key_event_utils.dart';
@@ -789,6 +791,11 @@ class _GlobalShortcutScopeState extends State<_GlobalShortcutScope>
         !press.fromRemote &&
         MenuPages.isOnTop(appRouter);
     final homeOnTop = PlatformDetection.isTV && _isHomeRoute();
+    // On the pages behind the tabs, Back goes up to the tabs before it leaves.
+    final menuPage =
+        usesTvRows &&
+        NavigationLayout.focusNavbarNotifier.value != null &&
+        (homeOnTop || (fromMenu && Destinations.isTvTab(_currentRoutePath())));
     return BackState(
       isTV: PlatformDetection.isTV,
       screensaverVisible: _screensaverController.visible.value,
@@ -811,6 +818,8 @@ class _GlobalShortcutScopeState extends State<_GlobalShortcutScope>
       focusInsidePopup: popup != null && focusIsInside(focus, popup.route),
       canPop: appRouter.canPop() && !fromMenu && !homeOnTop,
       stackless: fromMenu || _isStacklessPage(),
+      menuPage: menuPage,
+      menuFocused: NavigationLayout.chromeHasFocus,
       exitDialogShowing: _exitDialogShowing,
     );
   }
@@ -869,6 +878,9 @@ class _GlobalShortcutScopeState extends State<_GlobalShortcutScope>
         return true;
       case BackStep.leaveStacklessPage:
         appRouter.go(Destinations.home);
+        return true;
+      case BackStep.focusMenu:
+        NavigationLayout.focusNavbar();
         return true;
       case BackStep.leaveApp:
         // A Menu press that beat the handoff to tvOS; the next one leaves.

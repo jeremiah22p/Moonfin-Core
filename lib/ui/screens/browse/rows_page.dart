@@ -157,6 +157,7 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
       _prefs,
       widget.client,
       cacheScope: widget.route,
+      oneTitle: usesTvRows,
     ),
     null => null,
   };
@@ -228,7 +229,11 @@ class _RowsPageState extends State<RowsPage> with RouteAware {
         pinTopToolbar: true,
         child: QuickReturnWrapper(
           isAtStart: _isScrolledToTop,
-          onReturn: () => _rowsKey.currentState?.returnToTop(),
+          // Night Shelf is one of the tabs. A library is a step below them.
+          backGoesToMenu: widget.libraryId == null,
+          onReturn: () => _rowsKey.currentState?.returnToTop(
+            toMenu: widget.libraryId == null,
+          ),
           child: Stack(
             fit: StackFit.expand,
             children: [

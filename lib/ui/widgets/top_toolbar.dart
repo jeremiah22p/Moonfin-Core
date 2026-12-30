@@ -129,6 +129,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
 
   final _avatarFocus = FocusNode();
   final _homeFocus = FocusNode(debugLabel: 'TopToolbarHome');
+  final _genresFocus = FocusNode(debugLabel: 'TopToolbarGenres');
+  final _favoritesFocus = FocusNode(debugLabel: 'TopToolbarFavorites');
   final _settingsFocus = FocusNode(debugLabel: 'TopToolbarSettings');
   final _serverMessagesFocus = FocusNode(
     debugLabel: 'TopToolbarServerMessages',
@@ -181,8 +183,9 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     // Guarded so a stale registration from a torn-down toolbar is a safe
     // no-op instead of focusing a disposed node.
     _focusNavbarCallback = () {
-      if (!mounted || _homeFocus.context == null) return;
-      _homeFocus.requestFocus();
+      if (!mounted) return;
+      final tab = _landingTab;
+      if (tab.context != null) tab.requestFocus();
     };
     _focusAvatarCallback = () {
       if (!mounted || _avatarFocus.context == null) return;
@@ -269,6 +272,8 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
     _toolbarScopeNode.dispose();
     _avatarFocus.dispose();
     _homeFocus.dispose();
+    _genresFocus.dispose();
+    _favoritesFocus.dispose();
     _settingsFocus.dispose();
     _serverMessagesFocus.dispose();
     _friendsFocus.dispose();
@@ -655,6 +660,21 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
   }
 
   bool _isActive(String route) => widget.activeRoute == route;
+
+  /// Where focus lands when the page sends it up here: the tab of the page
+  /// that's open on a TV, or Home.
+  FocusNode get _landingTab {
+    if (_centersTabs) {
+      if (_isActive(Destinations.allGenres) && _genresFocus.context != null) {
+        return _genresFocus;
+      }
+      if (_isActive(Destinations.allFavorites) &&
+          _favoritesFocus.context != null) {
+        return _favoritesFocus;
+      }
+    }
+    return _homeFocus;
+  }
 
   /// Phones keep the avatar on home only, so other routes leave the back
   /// arrow on its own.
@@ -1533,6 +1553,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
               : Icons.favorite_rounded,
           label: _centersTabs ? DuskLabels.mine : l10n.favorites,
           baseColor: nextNavColor(),
+          focusNode: _favoritesFocus,
           onKeyEvent: _centersTabs ? _stopAtLastTab : null,
           onPressed: () {
             if (_isActive(Destinations.allFavorites)) return;
@@ -1624,6 +1645,7 @@ class _TopToolbarState extends State<TopToolbar> with RouteAware {
                       fit: BoxFit.contain,
                     ),
                     label: _centersTabs ? DuskLabels.categories : l10n.genres,
+                    focusNode: _genresFocus,
                     onPressed: () {
                       if (_isActive(Destinations.allGenres)) return;
                       context.navigateTopLevel(Destinations.allGenres);

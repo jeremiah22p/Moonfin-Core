@@ -17,6 +17,11 @@ abstract final class DuskLabels {
   static const emptyList =
       'Nothing here yet. Pick My List on a show to save it for later.';
 
+  static const exitTitle = 'Leave Dusk?';
+  static const exitMessage = 'Everything will be right where you left it.';
+  static const exitStay = 'Stay';
+  static const exitLeave = 'Leave';
+
   /// What My List holds. The server keeps them as its favorites.
   static const listTypes = ['Series', 'Movie', 'BoxSet', 'Season', 'Episode'];
 

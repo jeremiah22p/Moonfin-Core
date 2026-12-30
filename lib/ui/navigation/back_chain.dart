@@ -44,6 +44,8 @@ class BackState {
     this.focusInsidePopup = false,
     this.canPop = false,
     this.stackless = false,
+    this.menuPage = false,
+    this.menuFocused = false,
     this.exitDialogShowing = false,
   });
 
@@ -64,6 +66,12 @@ class BackState {
   final bool focusInsidePopup;
   final bool canPop;
   final bool stackless;
+
+  /// One of the pages the tabs along the top of a TV lead to.
+  final bool menuPage;
+
+  /// Whether those tabs have focus.
+  final bool menuFocused;
   final bool exitDialogShowing;
 }
 
@@ -85,6 +93,9 @@ enum BackStep {
   popPopup,
   schedulePop,
   leaveStacklessPage,
+
+  /// Move focus up to the tabs, from where the next Back leaves the app.
+  focusMenu,
   leaveApp,
 }
 
@@ -117,10 +128,17 @@ BackStep _popRouteStep(BackState state) {
   if (state.playerRoute) return BackStep.passThrough;
   if (!state.hasNavigator) return BackStep.passThrough;
   if (state.pagelessOnTop) return BackStep.popPageless;
+  if (state.menuPage) return _menuStep(state);
   if (state.canPop) return BackStep.passThrough;
   if (state.stackless) return BackStep.leaveStacklessPage;
   if (state.exitDialogShowing) return BackStep.swallow;
   return BackStep.leaveApp;
+}
+
+/// Back climbs to the tabs first, and only leaves the app from there.
+BackStep _menuStep(BackState state) {
+  if (state.exitDialogShowing) return BackStep.swallow;
+  return state.menuFocused ? BackStep.leaveApp : BackStep.focusMenu;
 }
 
 BackStep _keyStep(BackState state, BackPress press) {
@@ -129,6 +147,14 @@ BackStep _keyStep(BackState state, BackPress press) {
     return state.focusInsidePopup ? BackStep.passThrough : BackStep.popPopup;
   }
   if (state.routeReadsBackKey) return BackStep.passThrough;
+  if (state.menuPage) {
+    // The system's own popRoute follows Android's key and takes the step.
+    if (press.androidGoBack) return BackStep.swallow;
+    final step = _menuStep(state);
+    return press.fromRemote && step == BackStep.leaveApp
+        ? BackStep.swallow
+        : step;
+  }
   if (state.canPop) {
     return press.androidGoBack ? BackStep.swallow : BackStep.schedulePop;
   }
